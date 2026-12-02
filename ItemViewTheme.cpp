@@ -4,9 +4,11 @@
 #include <QCalendarWidget>
 #include <QComboBox>
 #include <QCursor>
+#include <QFontMetricsF>
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QItemSelectionModel>
+#include <QtMath>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPointer>
@@ -301,10 +303,12 @@ class ItemSurfaceDelegate final : public QStyledItemDelegate
         if (view_->property("menuItemInk").toBool() && (rowMode || index.column() == 0)) {
             QStyleOptionViewItem contents(option);
             initStyleOption(&contents, index);
-            QFont emphasis(contents.font);
-            emphasis.setWeight(QFont::Weight(surface_->emphasisWeight));
-            hint.rwidth() += qMax(0, QFontMetrics(emphasis).horizontalAdvance(contents.text)
-                                      - QFontMetrics(contents.font).horizontalAdvance(contents.text));
+            if (!contents.text.isEmpty()) {
+                QFont emphasis(contents.font);
+                emphasis.setWeight(QFont::Weight(surface_->emphasisWeight));
+                hint.rwidth() += qMax(0, qCeil(QFontMetricsF(emphasis).horizontalAdvance(contents.text))
+                                          - QFontMetrics(contents.font).horizontalAdvance(contents.text));
+            }
         }
         return hint;
     }

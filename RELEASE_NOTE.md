@@ -6,7 +6,7 @@
 
 - Keep `GraphicsSettingsPanelCloseButton` monochrome across rest, hover, and press while preserving its explicit Active rounded close artwork.
 
-- Apply fill-free `MenuInk` row emphasis to `AnalysisStatisticsTable`, preserve painter font weight in `RoundedTableItemDelegate`, and reserve row-mode emphasis width in `ItemSurfaceDelegate::sizeHint`.
+- Apply fill-free `MenuInk` row emphasis to `AnalysisStatisticsTable`, preserve painter font weight and painted text insets in `RoundedTableItemDelegate::paint` and `sizeHint`, and reserve row-mode ceiling emphasis width in `ItemSurfaceDelegate::sizeHint` so emphasized `MenuInk` cells do not elide when sized from `sizeHintForIndex()`.
 
 - Style `GraphicsEngineViewSplitter` vertical handles as a 1px `border` line (`focusBorder` on hover) matching surrounding chrome borders.
 

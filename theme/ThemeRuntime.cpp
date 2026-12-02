@@ -29,7 +29,9 @@
 #include <QGridLayout>
 #include <QFormLayout>
 #include <QFontMetrics>
+#include <QFontMetricsF>
 #include <QKeySequence>
+#include <QtMath>
 #include <QGraphicsDropShadowEffect>
 #include <QComboBox>
 #include <QLabel>
@@ -353,6 +355,40 @@ public:
                 QPalette::Text);
             painter->restore();
         }
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem& option,
+                   const QModelIndex& index) const override
+    {
+        QSize hint = QStyledItemDelegate::sizeHint(option, index);
+        if (_table == nullptr
+            || _table->property("interactionMode").toString() != QLatin1String("row")) {
+            return hint;
+        }
+
+        QStyleOptionViewItem cellOption(option);
+        initStyleOption(&cellOption, index);
+        if (cellOption.text.isEmpty()) {
+            return hint;
+        }
+        const QWidget* widget = cellOption.widget != nullptr ? cellOption.widget : _table;
+        QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
+        const int probeWidth = qMax(hint.width(), 200);
+        cellOption.rect = QRect(0, 0, probeWidth, qMax(1, hint.height()));
+        QRect textRect = style->subElementRect(
+            QStyle::SE_ItemViewItemText,
+            &cellOption,
+            widget);
+        if (textRect.isEmpty()) {
+            textRect = cellOption.rect.adjusted(6, 0, -6, 0);
+        }
+        textRect.adjust(3, 0, -3, 0);
+        const int horizontalInset = probeWidth - textRect.width();
+        const int needed = qCeil(QFontMetricsF(cellOption.font).horizontalAdvance(cellOption.text));
+        if (hint.width() < needed + horizontalInset) {
+            hint.setWidth(needed + horizontalInset);
+        }
+        return hint;
     }
 
 private:

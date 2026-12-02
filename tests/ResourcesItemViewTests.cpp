@@ -2,8 +2,10 @@
 #include "Chrome/ThemedTreeWidget.h"
 #include "ItemViewTheme.h"
 #include "Widgets/SearchableTreeWidget.h"
+#include <QFontMetricsF>
 #include <QSignalSpy>
 #include <QTest>
+#include <QtMath>
 #include <QScopeGuard>
 #include <QtWidgets>
 #include <memory>
@@ -1631,6 +1633,131 @@ class ResourcesItemViewTests : public QObject
                 QVERIFY(style->weights.value(prefix + QStringLiteral("0")) > QFont::Normal);
                 QVERIFY(style->weights.value(prefix + QStringLiteral("1")) > QFont::Normal);
                 QCOMPARE(style->weights.value(prefix + QStringLiteral("2")), QFont::Normal);
+            }
+        }
+    }
+
+    void analysisStatisticsTableSizeHintPreventsMenuInkElision()
+    {
+        QTableWidget table(1, 7);
+        table.setObjectName(QStringLiteral("AnalysisStatisticsTable"));
+        table.setProperty("interactionMode", QStringLiteral("row"));
+        table.setShowGrid(false);
+        table.setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table.setSelectionBehavior(QAbstractItemView::SelectRows);
+        table.setSelectionMode(QAbstractItemView::SingleSelection);
+        table.setWordWrap(false);
+        table.setTextElideMode(Qt::ElideRight);
+
+        auto* cell = new QWidget(&table);
+        auto* cellLayout = new QHBoxLayout(cell);
+        cellLayout->setContentsMargins(0, 0, 0, 0);
+        auto* toggle = new QCheckBox(cell);
+        toggle->setObjectName(QStringLiteral("AnalysisStatisticsLiveToggle"));
+        cellLayout->addWidget(toggle);
+        table.setCellWidget(0, 0, cell);
+
+        const QStringList samples = {
+            QStringLiteral("12582912 / 12582912"),
+            QStringLiteral("198.03571"),
+            QStringLiteral("12345.678"),
+            QStringLiteral("-0.12345678"),
+            QStringLiteral("0.50000012"),
+            QStringLiteral("2026-12-02 15:49:51.123")
+        };
+        for (int i = 0; i < samples.size(); ++i) {
+            auto* item = new QTableWidgetItem(samples.at(i));
+            item->setTextAlignment(
+                (i < 5 ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter);
+            table.setItem(0, i + 1, item);
+        }
+
+        table.resize(960, 160);
+        table.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&table));
+        QVERIFY(table.property("menuItemInk").toBool());
+
+        table.setCurrentCell(0, 1);
+        table.selectRow(0);
+        QApplication::processEvents();
+
+        const int emphasisWeight = QFont::DemiBold;
+        for (int col = 1; col < table.columnCount(); ++col) {
+            const int hintWidth = table.sizeHintForIndex(table.model()->index(0, col)).width();
+            QVERIFY(hintWidth > 0);
+            table.setColumnWidth(col, hintWidth);
+
+            QStyleOptionViewItem opt;
+            opt.initFrom(&table);
+            opt.features |= QStyleOptionViewItem::HasDisplay;
+            opt.rect = QRect(0, 0, table.columnWidth(col), table.rowHeight(0));
+            opt.text = table.item(0, col)->text();
+            opt.displayAlignment = Qt::Alignment(table.item(0, col)->textAlignment());
+            opt.font = table.font();
+            opt.font.setWeight(QFont::Weight(emphasisWeight));
+            opt.fontMetrics = QFontMetrics(opt.font);
+            QRect textRect = table.style()->subElementRect(
+                QStyle::SE_ItemViewItemText, &opt, &table);
+            if (textRect.isEmpty()) {
+                textRect = opt.rect.adjusted(6, 0, -6, 0);
+            }
+            textRect.adjust(3, 0, -3, 0);
+            const QString elided = QFontMetrics(opt.font).elidedText(
+                opt.text, Qt::ElideRight, textRect.width());
+            QVERIFY2(elided == opt.text,
+                     qPrintable(QStringLiteral("col=%1 hint=%2 colW=%3 textRectW=%4 text='%5' elided='%6' optFont='%7' tableFont='%8' delegate='%9'")
+                                    .arg(col)
+                                    .arg(hintWidth)
+                                    .arg(table.columnWidth(col))
+                                    .arg(textRect.width())
+                                    .arg(opt.text, elided, opt.font.toString(), table.font().toString(),
+                                         QString::fromLatin1(table.itemDelegate() ? table.itemDelegate()->metaObject()->className() : "null"))));
+        }
+
+        // Paint the sized selected row under a scoped QProxyStyle to verify drawn text has no ellipsis.
+        const QString sheet = qApp->styleSheet();
+        qApp->setStyleSheet({});
+        const auto restoreSheet = qScopeGuard([&] { qApp->setStyleSheet(sheet); });
+        {
+            QTableWidget painted(1, 7);
+            painted.setObjectName(QStringLiteral("AnalysisStatisticsTable"));
+            painted.setProperty("interactionMode", QStringLiteral("row"));
+            painted.setShowGrid(false);
+            painted.setSelectionBehavior(QAbstractItemView::SelectRows);
+            painted.setSelectionMode(QAbstractItemView::SingleSelection);
+            painted.setTextElideMode(Qt::ElideRight);
+            struct TextCaptureStyle : QProxyStyle {
+                mutable QStringList drawn;
+                void drawItemText(QPainter* painter, const QRect& rect, int flags, const QPalette& palette,
+                                  bool enabled, const QString& text, QPalette::ColorRole role) const override {
+                    drawn.append(text);
+                    QProxyStyle::drawItemText(painter, rect, flags, palette, enabled, text, role);
+                }
+            };
+            auto* style = new TextCaptureStyle;
+            style->setParent(&painted);
+            painted.setStyle(style);
+            auto* liveCell = new QWidget(&painted);
+            auto* liveLayout = new QHBoxLayout(liveCell);
+            liveLayout->setContentsMargins(0, 0, 0, 0);
+            auto* liveToggle = new QCheckBox(liveCell);
+            liveToggle->setObjectName(QStringLiteral("AnalysisStatisticsLiveToggle"));
+            liveLayout->addWidget(liveToggle);
+            painted.setCellWidget(0, 0, liveCell);
+            for (int i = 0; i < samples.size(); ++i) {
+                painted.setItem(0, i + 1, new QTableWidgetItem(samples.at(i)));
+            }
+            painted.resize(960, 160);
+            painted.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&painted));
+            for (int col = 1; col < painted.columnCount(); ++col) {
+                painted.setColumnWidth(col, painted.sizeHintForIndex(painted.model()->index(0, col)).width());
+            }
+            painted.setCurrentCell(0, 1);
+            painted.selectRow(0);
+            QVERIFY(!painted.viewport()->grab().isNull());
+            for (const QString& expected : samples) {
+                QVERIFY2(style->drawn.contains(expected), qPrintable(expected));
             }
         }
     }
