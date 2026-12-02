@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add reusable `StatusMetrics` with semantic dots, numeric typography and priority-based responsive layout.
+- Add a themed composer surface that groups a document editor with its actions and preserves the editor focus and press outlines.
 
 - Unify `AnalysisPanelTabs` and general closable `QTabBar` `controlRole="tabClose"` buttons with the borderless 12px `close-48` glyph and `tabSelected` accent synchronization.
 

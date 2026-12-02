@@ -222,6 +222,27 @@ QFrame#DockContainerWidget {
     border: none;
 }
 
+/* A composer groups its document editor with the actions that submit it. */
+QFrame[contentRole="composer"] {
+    background: @SURFACE@;
+    border: @CONTROL_BORDER_WIDTH@px solid @BORDER@;
+    border-radius: @CONTROL_RADIUS@px;
+}
+
+QFrame[contentRole="composer"] QPlainTextEdit[contentRole="document"] {
+    background: transparent;
+    border-color: transparent;
+}
+
+QFrame[contentRole="composer"] QPlainTextEdit[contentRole="document"]:enabled:hover,
+QFrame[contentRole="composer"] QPlainTextEdit[contentRole="document"]:focus {
+    border-color: @HOVERBORDER@;
+}
+
+QFrame[contentRole="composer"] QPlainTextEdit[contentRole="document"]:enabled[interactionPressed="true"] {
+    border-color: @FOCUSBORDER@;
+}
+
 /* AI Chat message surfaces: the frame owns fill and border; nested labels stay transparent. */
 QFrame[chatRole="userMessage"] {
     background: rgba(@TEXT_RGB@, 10);
