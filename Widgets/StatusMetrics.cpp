@@ -3,7 +3,6 @@
 #include <QEvent>
 #include <QStyle>
 #include <algorithm>
-#include <numeric>
 
 namespace {
 constexpr int dotSize = 6;
