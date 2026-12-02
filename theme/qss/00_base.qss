@@ -419,7 +419,8 @@ QTableView::item {
     background: transparent;
 }
 
-QAbstractItemView[itemHoverBold="true"] {
+QAbstractItemView[itemHoverBold="true"],
+QAbstractItemView[menuItemInk="true"] {
     selection-background-color: transparent;
 }
 

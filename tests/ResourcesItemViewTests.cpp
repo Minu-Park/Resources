@@ -1492,6 +1492,148 @@ class ResourcesItemViewTests : public QObject
         QCOMPARE(custom.verticalHeader()->defaultSectionSize(), 42);
         QVERIFY(standard.verticalHeader()->defaultSectionSize() >= 30);
     }
+
+    void analysisStatisticsTableUsesMenuInkWithoutFills()
+    {
+        const auto colors = Resources::themePalette();
+        const QColor surface = colors.value(QStringLiteral("surface"));
+        const QColor accent = colors.value(QStringLiteral("selectionAccent"));
+        const auto countAccent = [&](const QImage& image, const QRect& cell) {
+            const qreal dpr = image.devicePixelRatio();
+            int count = 0;
+            for (int y = qRound(cell.top() * dpr); y < qRound(cell.bottom() * dpr); ++y)
+                for (int x = qRound(cell.left() * dpr); x < qRound(cell.right() * dpr); ++x)
+                    if (image.pixelColor(x, y) == accent) ++count;
+            return count;
+        };
+        const auto samplePixel = [](const QImage& image, const QPoint& p) {
+            const qreal dpr = image.devicePixelRatio();
+            return image.pixelColor(qRound(p.x() * dpr), qRound(p.y() * dpr));
+        };
+
+        for (const bool hasLiveColumn : {true, false}) {
+            const int columns = hasLiveColumn ? 4 : 3;
+            QTableWidget table(3, columns);
+            table.setObjectName(QStringLiteral("AnalysisStatisticsTable"));
+            table.setProperty("interactionMode", QStringLiteral("row"));
+            table.setMouseTracking(true);
+            table.viewport()->setMouseTracking(true);
+            table.setShowGrid(false);
+            table.setEditTriggers(QAbstractItemView::NoEditTriggers);
+            table.setSelectionBehavior(QAbstractItemView::SelectRows);
+            table.setSelectionMode(QAbstractItemView::SingleSelection);
+            for (int row = 0; row < 3; ++row) {
+                if (hasLiveColumn) {
+                    auto* cell = new QWidget(&table);
+                    auto* cellLayout = new QHBoxLayout(cell);
+                    cellLayout->setContentsMargins(0, 0, 0, 0);
+                    auto* toggle = new QCheckBox(cell);
+                    toggle->setObjectName(QStringLiteral("AnalysisStatisticsLiveToggle"));
+                    toggle->ensurePolished();
+                    cellLayout->addStretch(1);
+                    cellLayout->addWidget(toggle, 0, Qt::AlignCenter);
+                    cellLayout->addStretch(1);
+                    table.setCellWidget(row, 0, cell);
+                }
+                const int offset = hasLiveColumn ? 1 : 0;
+                table.setItem(row, offset + 0, new QTableWidgetItem(QStringLiteral("Cam / R%1").arg(row + 1)));
+                table.setItem(row, offset + 1, new QTableWidgetItem(QStringLiteral("Gray value")));
+                table.setItem(row, offset + 2, new QTableWidgetItem(QStringLiteral("123.45")));
+            }
+            for (int c = 0; c < columns; ++c)
+                table.setColumnWidth(c, 130);
+            table.resize(560, 200);
+            table.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&table));
+            QVERIFY(table.property("menuItemInk").toBool());
+
+            const int firstTextCol = hasLiveColumn ? 1 : 0;
+            table.setCurrentCell(0, firstTextCol);
+            table.selectRow(0);
+            movePointer(table.viewport(), table.visualRect(table.model()->index(1, firstTextCol)).center());
+            QImage image = table.viewport()->grab().toImage();
+            for (int row : {0, 1, 2}) {
+                const QRect tail = table.visualRect(table.model()->index(row, columns - 1));
+                QCOMPARE(samplePixel(image, QPoint(tail.right() - 4, tail.center().y())), surface);
+            }
+            for (int c = firstTextCol; c < columns; ++c) {
+                QVERIFY2(countAccent(image, table.visualRect(table.model()->index(0, c))) > 5,
+                         qPrintable(QStringLiteral("Selected cell (%1,%2) must use accent ink")
+                                        .arg(hasLiveColumn).arg(c)));
+                QCOMPARE(countAccent(image, table.visualRect(table.model()->index(1, c))), 0);
+                QCOMPARE(countAccent(image, table.visualRect(table.model()->index(2, c))), 0);
+            }
+
+            // Hovering the selected row retains blue accent ink without fill.
+            movePointer(table.viewport(), table.visualRect(table.model()->index(0, firstTextCol)).center());
+            image = table.viewport()->grab().toImage();
+            for (int c = firstTextCol; c < columns; ++c)
+                QVERIFY(countAccent(image, table.visualRect(table.model()->index(0, c))) > 5);
+
+            if (hasLiveColumn) {
+                QWidget* liveCell = table.cellWidget(1, 0);
+                QVERIFY(liveCell);
+                movePointer(liveCell, liveCell->rect().center());
+                image = table.viewport()->grab().toImage();
+                const QRect tail = table.visualRect(table.model()->index(1, columns - 1));
+                QCOMPARE(samplePixel(image, QPoint(tail.right() - 4, tail.center().y())), surface);
+                QCOMPARE(countAccent(image, table.visualRect(table.model()->index(1, 1))), 0);
+            }
+        }
+
+        // Verify exact painter font weights via a scoped QProxyStyle (destroyed before QSS restore).
+        const QString sheet = qApp->styleSheet();
+        qApp->setStyleSheet({});
+        const auto restoreSheet = qScopeGuard([&] { qApp->setStyleSheet(sheet); });
+        {
+            QTableWidget table(3, 4);
+            table.setObjectName(QStringLiteral("AnalysisStatisticsTable"));
+            table.setProperty("interactionMode", QStringLiteral("row"));
+            table.setMouseTracking(true);
+            table.viewport()->setMouseTracking(true);
+            table.setShowGrid(false);
+            table.setSelectionBehavior(QAbstractItemView::SelectRows);
+            table.setSelectionMode(QAbstractItemView::SingleSelection);
+            struct TextStyle : QProxyStyle {
+                mutable QHash<QString, int> weights;
+                void drawItemText(QPainter* painter, const QRect& rect, int flags, const QPalette& palette,
+                                  bool enabled, const QString& text, QPalette::ColorRole role) const override {
+                    weights.insert(text, painter->font().weight());
+                    QProxyStyle::drawItemText(painter, rect, flags, palette, enabled, text, role);
+                }
+            };
+            auto* style = new TextStyle;
+            style->setParent(&table);
+            table.setStyle(style);
+            for (int row = 0; row < 3; ++row) {
+                auto* cell = new QWidget(&table);
+                auto* cellLayout = new QHBoxLayout(cell);
+                cellLayout->setContentsMargins(0, 0, 0, 0);
+                auto* toggle = new QCheckBox(cell);
+                toggle->setObjectName(QStringLiteral("AnalysisStatisticsLiveToggle"));
+                cellLayout->addWidget(toggle);
+                table.setCellWidget(row, 0, cell);
+                table.setItem(row, 1, new QTableWidgetItem(QStringLiteral("Target%1").arg(row)));
+                table.setItem(row, 2, new QTableWidgetItem(QStringLiteral("Field%1").arg(row)));
+                table.setItem(row, 3, new QTableWidgetItem(QStringLiteral("Value%1").arg(row)));
+            }
+            for (int c = 0; c < 4; ++c)
+                table.setColumnWidth(c, 130);
+            table.resize(560, 200);
+            table.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&table));
+            QVERIFY(table.property("menuItemInk").toBool());
+            table.setCurrentCell(0, 1);
+            table.selectRow(0);
+            movePointer(table.viewport(), table.visualRect(table.model()->index(1, 2)).center());
+            QVERIFY(!table.viewport()->grab().isNull());
+            for (const QString& prefix : {QStringLiteral("Target"), QStringLiteral("Field"), QStringLiteral("Value")}) {
+                QVERIFY(style->weights.value(prefix + QStringLiteral("0")) > QFont::Normal);
+                QVERIFY(style->weights.value(prefix + QStringLiteral("1")) > QFont::Normal);
+                QCOMPARE(style->weights.value(prefix + QStringLiteral("2")), QFont::Normal);
+            }
+        }
+    }
 };
 QTEST_MAIN(ResourcesItemViewTests)
 #include "ResourcesItemViewTests.moc"

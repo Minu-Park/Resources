@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Unify `AnalysisPanelTabs` and general closable `QTabBar` `controlRole="tabClose"` buttons with the borderless 12px `close-48` glyph and `tabSelected` accent synchronization.
+
+- Keep `GraphicsSettingsPanelCloseButton` monochrome across rest, hover, and press while preserving its explicit Active rounded close artwork.
+
+- Apply fill-free `MenuInk` row emphasis to `AnalysisStatisticsTable`, preserve painter font weight in `RoundedTableItemDelegate`, and reserve row-mode emphasis width in `ItemSurfaceDelegate::sizeHint`.
+
+- Style `GraphicsEngineViewSplitter` vertical handles as a 1px `border` line (`focusBorder` on hover) matching surrounding chrome borders.
+
 - Extend themed tree and table header pills across a visible vertical scrollbar column while starting the scrollbar below the header.
 
 - Align combo box popup text with the field text by removing the extra horizontal row padding.

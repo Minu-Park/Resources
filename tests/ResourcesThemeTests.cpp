@@ -28,6 +28,7 @@
 #include <QStatusBar>
 #include <QStyle>
 #include <QTabBar>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QToolBar>
 #include <QToolButton>
@@ -1322,6 +1323,206 @@ private slots:
             QTest::mouseMove(window, away);
             QTRY_COMPARE(handle->grab().toImage(), rest);
         }
+    }
+
+    void analysisTabCloseMatchesDockTabCloseStyle()
+    {
+        QTabWidget tabs;
+        tabs.setObjectName(QStringLiteral("AnalysisPanelTabs"));
+        tabs.setMovable(true);
+        tabs.tabBar()->setExpanding(false);
+        for (const QString& title : {QStringLiteral("Histogram"), QStringLiteral("Measure")}) {
+            auto* page = new QWidget(&tabs);
+            const int index = tabs.addTab(page, title);
+            auto* closeButton = new QToolButton(tabs.tabBar());
+            closeButton->setObjectName(QStringLiteral("AnalysisTabCloseButton"));
+            closeButton->setText(QStringLiteral("×"));
+            closeButton->setToolTip(QStringLiteral("Close analysis"));
+            closeButton->setAutoRaise(true);
+            closeButton->setFocusPolicy(Qt::NoFocus);
+            tabs.tabBar()->setTabButton(index, QTabBar::RightSide, closeButton);
+        }
+        tabs.resize(480, 240);
+        tabs.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&tabs));
+        QApplication::processEvents();
+
+        auto* bar = tabs.tabBar();
+        const auto colors = Resources::themePalette();
+        const QColor accent = colors.value(QStringLiteral("selectionAccent"));
+        const QColor text = colors.value(QStringLiteral("text"));
+        const QColor hoverInk = colors.value(QStringLiteral("hoverBorder"));
+        const auto hasColorInRect = [](const QImage& image, const QRect& bounds, const QColor& expected) {
+            for (int y = bounds.top(); y <= bounds.bottom(); ++y)
+                for (int x = bounds.left(); x <= bounds.right(); ++x) {
+                    const QColor pixel = image.pixelColor(x, y);
+                    if (pixel.alpha() > 100 && qAbs(pixel.red() - expected.red()) <= 2
+                        && qAbs(pixel.green() - expected.green()) <= 2
+                        && qAbs(pixel.blue() - expected.blue()) <= 2) {
+                        return true;
+                    }
+                }
+            return false;
+        };
+        const auto hasColor = [&](const QImage& image, const QColor& expected) {
+            return hasColorInRect(image, image.rect(), expected);
+        };
+
+        auto* first = qobject_cast<QToolButton*>(bar->tabButton(0, QTabBar::RightSide));
+        auto* second = qobject_cast<QToolButton*>(bar->tabButton(1, QTabBar::RightSide));
+        QVERIFY(first && second);
+        for (auto* button : {first, second}) {
+            QVERIFY(button->text().isEmpty());
+            QCOMPARE(button->property("controlRole").toString(), QStringLiteral("tabClose"));
+            QCOMPARE(button->iconSize(), QSize(12, 12));
+            QCOMPARE(button->accessibleName(), QStringLiteral("Close analysis"));
+        }
+        QTRY_COMPARE(first->property("tabSelected").toBool(), true);
+        QCOMPARE(second->property("tabSelected").toBool(), false);
+
+        const QImage barImage = bar->grab().toImage();
+        const qreal barDpr = barImage.devicePixelRatio();
+        const auto labelRect = [&](const int index) {
+            QRect rect = bar->tabRect(index);
+            rect.setBottom(rect.bottom() - 4);
+            if (QWidget* btn = bar->tabButton(index, QTabBar::RightSide)) {
+                rect.setRight(qMin(rect.right(), btn->geometry().left() - 1));
+            }
+            return QRect(qRound(rect.left() * barDpr), qRound(rect.top() * barDpr),
+                         qRound(rect.width() * barDpr), qRound(rect.height() * barDpr))
+                .intersected(barImage.rect());
+        };
+        QVERIFY(hasColorInRect(barImage, labelRect(0), accent));
+        QVERIFY(!hasColorInRect(barImage, labelRect(1), accent));
+
+        first->setAttribute(Qt::WA_UnderMouse, false);
+        second->setAttribute(Qt::WA_UnderMouse, false);
+        first->grab();
+        second->grab();
+        const QImage activeRest = first->icon().pixmap(QSize(12, 12)).toImage();
+        const QImage inactiveRest = second->icon().pixmap(QSize(12, 12)).toImage();
+        QVERIFY(hasColor(activeRest, accent));
+        QVERIFY(!hasColor(activeRest, hoverInk));
+        QVERIFY(hasColor(inactiveRest, text));
+        QVERIFY(!hasColor(inactiveRest, accent));
+
+        second->setAttribute(Qt::WA_UnderMouse, true);
+        second->grab();
+        QVERIFY(hasColor(second->icon().pixmap(QSize(12, 12)).toImage(), hoverInk));
+        second->setAttribute(Qt::WA_UnderMouse, false);
+
+        tabs.setCurrentIndex(1);
+        QApplication::processEvents();
+        QTRY_COMPARE(first->property("tabSelected").toBool(), false);
+        QCOMPARE(second->property("tabSelected").toBool(), true);
+
+        bar->moveTab(1, 0);
+        QApplication::processEvents();
+        for (int i = 0; i < bar->count(); ++i) {
+            auto* button = qobject_cast<QToolButton*>(bar->tabButton(i, QTabBar::RightSide));
+            QVERIFY(button);
+            QTRY_COMPARE(button->property("tabSelected").toBool(), i == bar->currentIndex());
+        }
+    }
+
+    void graphicsSettingsCloseButtonKeepsMonochromeArtwork()
+    {
+        QWidget host;
+        auto* layout = new QVBoxLayout(&host);
+        auto* closeButton = new QToolButton(&host);
+        closeButton->setObjectName(QStringLiteral("GraphicsSettingsPanelCloseButton"));
+        closeButton->setAutoRaise(true);
+        closeButton->setFocusPolicy(Qt::NoFocus);
+        QIcon closeIcon;
+        closeIcon.addFile(QStringLiteral(":/Resources/icon/close-window-outline-48.png"),
+                          QSize(16, 16), QIcon::Normal, QIcon::Off);
+        closeIcon.addFile(QStringLiteral(":/Resources/icon/close-window-rounded-48.png"),
+                          QSize(16, 16), QIcon::Active, QIcon::Off);
+        closeButton->setIcon(closeIcon);
+        closeButton->setIconSize(QSize(16, 16));
+        layout->addWidget(closeButton);
+        host.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&host));
+        QApplication::processEvents();
+
+        const auto colors = Resources::themePalette();
+        const QColor hoverInk = colors.value(QStringLiteral("hoverBorder"));
+        const QColor focusInk = colors.value(QStringLiteral("focusBorder"));
+        const QColor accentInk = colors.value(QStringLiteral("selectionAccent"));
+        const auto assertNoBlueTint = [&](const QImage& image) {
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x) {
+                    const QColor c = image.pixelColor(x, y);
+                    QVERIFY2(c.blue() - c.red() <= 8,
+                             qPrintable(QStringLiteral("Unexpected blue pixel %1 at (%2,%3)")
+                                            .arg(c.name()).arg(x).arg(y)));
+                    for (const QColor& forbidden : {hoverInk, focusInk, accentInk}) {
+                        const bool nearForbidden = qAbs(c.red() - forbidden.red()) <= 6
+                            && qAbs(c.green() - forbidden.green()) <= 6
+                            && qAbs(c.blue() - forbidden.blue()) <= 6;
+                        QVERIFY(!nearForbidden);
+                    }
+                }
+        };
+
+        closeButton->setAttribute(Qt::WA_UnderMouse, false);
+        const QImage rest = closeButton->grab().toImage();
+        assertNoBlueTint(rest);
+
+        closeButton->setAttribute(Qt::WA_UnderMouse, true);
+        closeButton->update();
+        QApplication::processEvents();
+        const QImage hovered = closeButton->grab().toImage();
+        assertNoBlueTint(hovered);
+        QVERIFY2(hovered != rest, "Settings close button must retain its rounded Active hover artwork.");
+
+        closeButton->setDown(true);
+        closeButton->update();
+        QApplication::processEvents();
+        const QImage pressed = closeButton->grab().toImage();
+        assertNoBlueTint(pressed);
+    }
+
+    void graphicsEngineViewSplitterUsesSingleBorderLine()
+    {
+        QWidget host;
+        auto* layout = new QVBoxLayout(&host);
+        layout->setContentsMargins(0, 0, 0, 0);
+        auto* splitter = new QSplitter(Qt::Vertical, &host);
+        splitter->setObjectName(QStringLiteral("GraphicsEngineViewSplitter"));
+        auto* first = new QWidget(splitter);
+        auto* second = new QWidget(splitter);
+        const QColor surface = Resources::themePalette().value(QStringLiteral("surface"));
+        for (auto* pane : {first, second}) {
+            QPalette palette = pane->palette();
+            palette.setColor(QPalette::Window, surface);
+            pane->setPalette(palette);
+            pane->setAutoFillBackground(true);
+        }
+        splitter->addWidget(first);
+        splitter->addWidget(second);
+        layout->addWidget(splitter);
+        host.resize(320, 200);
+        host.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&host));
+        QApplication::processEvents();
+
+        QSplitterHandle* handle = splitter->handle(1);
+        QVERIFY(handle);
+        QCOMPARE(second->geometry().top() - first->geometry().bottom() - 1, 1);
+        const QImage image = host.grab().toImage();
+        const qreal dpr = image.devicePixelRatio();
+        const QColor borderColor = Resources::themePalette().value(QStringLiteral("border"));
+        const int x = qRound((host.width() / 2.0) * dpr);
+        const int topY = splitter->mapTo(&host, QPoint(0, first->geometry().bottom())).y();
+        const int bottomY = splitter->mapTo(&host, QPoint(0, second->geometry().top())).y();
+        const int yStart = qMax(0, qFloor((topY - 2) * dpr));
+        const int yEnd = qMin(image.height() - 1, qCeil((bottomY + 2) * dpr));
+        int borderPixels = 0;
+        for (int y = yStart; y <= yEnd; ++y) {
+            if (image.pixelColor(x, y) == borderColor) ++borderPixels;
+        }
+        QCOMPARE(borderPixels, qRound(dpr));
     }
 };
 

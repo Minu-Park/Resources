@@ -224,7 +224,19 @@ QLabel#GraphicsSettingsSectionTitle {
 
 QLabel#GraphicsSettingsRangeChannelNote {
     color: @SECONDARYTEXT@;
-}/* Embedded Analysis Panel */
+}
+
+/* Analysis panel divider matches the shared 1px chrome borders. */
+QSplitter#GraphicsEngineViewSplitter::handle:vertical {
+    height: 1px;
+    background: @BORDER@;
+}
+
+QSplitter#GraphicsEngineViewSplitter::handle:vertical:hover {
+    background: @FOCUSBORDER@;
+}
+
+/* Embedded Analysis Panel */
 QWidget#AnalysisPanel {
     background: transparent;
     border: none;
@@ -247,6 +259,7 @@ QTabWidget#AnalysisPanelTabs::pane {
 
 QTabWidget#AnalysisPanelTabs::tab-bar {
     alignment: left;
+    left: 0;
 }
 
 QTabWidget#AnalysisPanelTabs QTabBar {
@@ -256,21 +269,12 @@ QTabWidget#AnalysisPanelTabs QTabBar {
 QTabWidget#AnalysisPanelTabs QTabBar::tab {
     min-height: 26px;
     max-height: 26px;
-    padding: 0 6px;
+    padding: 0 8px;
     background: transparent;
 }
 
-QToolButton#AnalysisTabCloseButton {
-    min-width: 16px;
-    max-width: 16px;
-    min-height: 16px;
-    max-height: 16px;
-    padding: 0;
-    background: transparent;
-    qproperty-text: "";
-
-    border: none;
-    outline: none;
+QTabWidget#AnalysisPanelTabs QTabBar::tab:!selected {
+    color: @TEXT@;
 }
 
 QFrame#PlotViewReadout {
@@ -316,7 +320,6 @@ PlotViewWidget {
     font-weight: @WEIGHT_NORMAL@;
 }
 
-QTableWidget#AnalysisStatisticsTable,
 QTableWidget#AnalysisStatisticsTable QHeaderView::section {
     color: @TEXT@;
 }

@@ -340,6 +340,9 @@ public:
                 cellOption.text,
                 Qt::ElideRight,
                 textRect.width());
+            // drawItemText consumes the painter font, not the style option's metrics.
+            painter->save();
+            painter->setFont(cellOption.font);
             style->drawItemText(
                 painter,
                 textRect,
@@ -348,6 +351,7 @@ public:
                 cellOption.state & QStyle::State_Enabled,
                 text,
                 QPalette::Text);
+            painter->restore();
         }
     }
 
@@ -369,6 +373,9 @@ static void applyRowTableStyle(QTableWidget* table)
 
     table->setItemDelegate(new RoundedTableItemDelegate(table));
     table->setProperty("_roundedRowDelegateInstalled", true);
+    if (table->objectName() == QLatin1String("AnalysisStatisticsTable")) {
+        Resources::setItemSelectionAppearance(table, Resources::ItemSelectionAppearance::MenuInk);
+    }
     table->viewport()->update();
 }
 
@@ -913,7 +920,8 @@ static bool toggleGlyphPreviewSuppressed(QAbstractButton& button)
 /** @brief Keeps shared window chrome and explicit opt-outs on their supplied neutral artwork. */
 static bool keepsOriginalButtonInk(const QAbstractButton& button)
 {
-    if (button.property("glyphStateTint") == QVariant(false)) return true;
+    if (button.property("glyphStateTint") == QVariant(false)
+        || button.objectName() == QLatin1String("GraphicsSettingsPanelCloseButton")) return true;
     for (const QWidget* parent = button.parentWidget(); parent; parent = parent->parentWidget()) {
         const QString name = parent->objectName();
         if (name == QStringLiteral("ThemedMainTitleBar")
@@ -967,9 +975,20 @@ public:
     }
     QPixmap scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::State state, qreal scale) override
     {
-        // Window controls must also bypass Qt's generated Active/Selected menu accent.
-        if (owner_ && keepsOriginalButtonInk(*owner_))
-            return source_.pixmap(size, scale, mode == QIcon::Disabled ? mode : QIcon::Normal, state);
+        // Window controls must also bypass Qt's generated Active/Selected menu accent, while
+        // retaining any explicit Active artwork supplied by the caller.
+        if (owner_ && keepsOriginalButtonInk(*owner_)) {
+            const bool wantsActive = mode == QIcon::Active
+                || (mode == QIcon::Normal && (owner_->underMouse() || owner_->isDown()));
+            const bool hasExplicitActive = wantsActive
+                && !source_.availableSizes(QIcon::Active, state).isEmpty();
+            const bool hasExplicitMode = mode != QIcon::Normal && mode != QIcon::Disabled
+                && !source_.availableSizes(mode, state).isEmpty();
+            const QIcon::Mode effective = mode == QIcon::Disabled ? QIcon::Disabled
+                : hasExplicitActive ? QIcon::Active
+                : hasExplicitMode ? mode : QIcon::Normal;
+            return source_.pixmap(size, scale, effective, state);
+        }
         QIcon::State shown = state;
         const QColor ink = mode == QIcon::Disabled ? QColor() : interactionInk(state, &shown);
         if (!ink.isValid()) return source_.pixmap(size, scale, mode, shown);
@@ -1092,19 +1111,22 @@ static QDockWidget* dockForTab(const QTabBar* bar, int index)
 }
 
 /** @brief Keeps each close glyph's resting ink aligned with the selected tab. */
-static void syncDockTabSelection(QTabBar* bar)
+static void syncTabCloseSelection(QTabBar* bar)
 {
+    if (!bar) return;
     for (int i = 0; i < bar->count(); ++i) {
-        if (auto* button = qobject_cast<QToolButton*>(bar->tabButton(i, QTabBar::RightSide));
-            button && button->property("_resourcesDockTabClose").toBool()) {
-            const bool selected = i == bar->currentIndex();
-            if (button->property("tabSelected") != QVariant(selected)) {
-                button->setProperty("tabSelected", selected);
-                if (button->testAttribute(Qt::WA_WState_Polished)) {
-                    button->style()->unpolish(button);
-                    button->style()->polish(button);
+        const bool selected = i == bar->currentIndex();
+        for (const auto side : {QTabBar::LeftSide, QTabBar::RightSide}) {
+            if (auto* button = qobject_cast<QToolButton*>(bar->tabButton(i, side));
+                button && button->property("controlRole").toString() == QLatin1String("tabClose")) {
+                if (button->property("tabSelected") != QVariant(selected)) {
+                    button->setProperty("tabSelected", selected);
+                    if (button->testAttribute(Qt::WA_WState_Polished)) {
+                        button->style()->unpolish(button);
+                        button->style()->polish(button);
+                    }
+                    button->update();
                 }
-                button->update();
             }
         }
     }
@@ -1155,7 +1177,69 @@ static void refreshDockTabButtons(QTabBar* bar)
         });
         bar->setTabButton(i, QTabBar::RightSide, button);
     }
-    syncDockTabSelection(bar);
+    syncTabCloseSelection(bar);
+}
+
+/** @brief Keeps close buttons on non-dock QTabBars aligned with the selected tab. */
+class ClosableTabBarAdapter final : public QObject
+{
+public:
+    explicit ClosableTabBarAdapter(QTabBar* bar) : QObject(bar), _bar(bar)
+    {
+        bar->installEventFilter(this);
+        connect(bar, &QTabBar::currentChanged, this, [this] { sync(); });
+        connect(bar, &QTabBar::tabMoved, this, [this] { sync(); });
+        sync();
+    }
+
+private:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (watched == _bar) {
+            if (event->type() == QEvent::Show || event->type() == QEvent::LayoutRequest) {
+                sync();
+            } else if (event->type() == QEvent::ChildAdded) {
+                QMetaObject::invokeMethod(this, [this] { sync(); }, Qt::QueuedConnection);
+            }
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+    void sync()
+    {
+        if (_bar) syncTabCloseSelection(_bar);
+    }
+
+    QPointer<QTabBar> _bar;
+};
+
+/** @brief Adopts one non-dock closable tab bar exactly once for close-glyph selection sync. */
+static void adoptClosableTabBar(QTabBar* bar)
+{
+    if (!bar || dockTabMainWindow(bar) || bar->property("_resourcesClosableTabsAdopted").toBool()) return;
+    bar->setProperty("_resourcesClosableTabsAdopted", true);
+    new ClosableTabBarAdapter(bar);
+}
+
+/** @brief Applies the shared closable-tab close glyph configuration to Analysis tab close buttons. */
+static void applyAnalysisTabCloseButton(QToolButton* button)
+{
+    if (!button || button->property("_resourcesAnalysisTabCloseConfigured").toBool()) return;
+    button->setProperty("_resourcesAnalysisTabCloseConfigured", true);
+    if (button->accessibleName().isEmpty() && !button->toolTip().isEmpty()) {
+        button->setAccessibleName(button->toolTip());
+    }
+    button->setText(QString());
+    button->setProperty("controlRole", QStringLiteral("tabClose"));
+    button->setProperty("glyphRestRole", QStringLiteral("text"));
+    button->setIcon(QIcon(QStringLiteral(":/Resources/icon/close-48.png")));
+    button->setIconSize(QSize(12, 12));
+    if (button->testAttribute(Qt::WA_WState_Polished)) {
+        button->style()->unpolish(button);
+        button->style()->polish(button);
+        button->updateGeometry();
+    }
+    adoptButtonGlyphStates(*button);
 }
 
 /** @brief Observes Qt dock-tab rebuilds without polling or replacing native tab behavior. */
@@ -1332,7 +1416,25 @@ protected:
         if (event->type() == QEvent::StyleChange)
             applyLayoutTheme(qobject_cast<QWidget*>(obj));
         if (event->type() == QEvent::Polish || event->type() == QEvent::Show) {
-            if (auto* bar = qobject_cast<QTabBar*>(obj)) adoptDockTabBar(bar);
+            if (auto* bar = qobject_cast<QTabBar*>(obj)) {
+                if (dockTabMainWindow(bar)) {
+                    adoptDockTabBar(bar);
+                } else {
+                    for (int i = 0; i < bar->count(); ++i) {
+                        bool found = false;
+                        for (const auto side : {QTabBar::LeftSide, QTabBar::RightSide}) {
+                            if (auto* button = qobject_cast<QToolButton*>(bar->tabButton(i, side));
+                                button && button->property("controlRole").toString() == QLatin1String("tabClose")) {
+                                adoptClosableTabBar(bar);
+                                syncTabCloseSelection(bar);
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (found) break;
+                    }
+                }
+            }
             if (auto* main = qobject_cast<QMainWindow*>(obj)) adoptMainWindowDockTabs(main);
         }
         if (event->type() == QEvent::Polish || event->type() == QEvent::Show
@@ -1360,6 +1462,19 @@ protected:
                     input->style()->unpolish(input);
                     input->style()->polish(input);
                     input->update();
+                }
+            }
+        }
+        if (event->type() == QEvent::Polish || event->type() == QEvent::Show) {
+            if (auto* button = qobject_cast<QToolButton*>(obj)) {
+                if (button->objectName() == QLatin1String("AnalysisTabCloseButton")) {
+                    applyAnalysisTabCloseButton(button);
+                }
+                if (button->property("controlRole").toString() == QLatin1String("tabClose")) {
+                    if (auto* bar = qobject_cast<QTabBar*>(button->parentWidget())) {
+                        adoptClosableTabBar(bar);
+                        syncTabCloseSelection(bar);
+                    }
                 }
             }
         }
@@ -1478,13 +1593,6 @@ protected:
             }
         }
 
-        if (event->type() == QEvent::Enter || event->type() == QEvent::Leave) {
-            if (auto* button = qobject_cast<QToolButton*>(obj);
-                button && button->objectName() == QLatin1String("AnalysisTabCloseButton")) {
-                applyAnalysisTabCloseButtonIcon(button, event->type() == QEvent::Enter);
-            }
-        }
-
         if (event->type() == QEvent::MouseMove && isDeviceFeatureTreeViewport(obj)) {
             const auto* mouseEvent = static_cast<const QMouseEvent*>(event);
             if (mouseEvent->buttons() == Qt::NoButton) {
@@ -1551,11 +1659,7 @@ protected:
                 applyDockRubberBandStyle(rubberBand);
             }
             else if (auto* widget = qobject_cast<QWidget*>(obj)) {
-                if (auto* button = qobject_cast<QToolButton*>(widget);
-                    button && button->objectName() == QLatin1String("AnalysisTabCloseButton")) {
-                    applyAnalysisTabCloseButtonIcon(button, false);
-                }
-                else if (auto* table = qobject_cast<QTableWidget*>(widget)) {
+                if (auto* table = qobject_cast<QTableWidget*>(widget)) {
                     applyRowTableStyle(table);
                     applyDiagnosticsTableStyle(table);
                 }
@@ -2054,16 +2158,6 @@ private:
         combo->style()->unpolish(combo);
         combo->style()->polish(combo);
         combo->update();
-    }
-
-    static void applyAnalysisTabCloseButtonIcon(QToolButton* button, const bool hover)
-    {
-        if (!button) return;
-        const QString path = hover
-            ? QStringLiteral(":/Resources/icon/close-window-rounded-48.png")
-            : QStringLiteral(":/Resources/icon/close-window-outline-48.png");
-        button->setIcon(QIcon(path));
-        button->setIconSize(QSize(16, 16));
     }
 
     static void scheduleRuntimePathsBrowseButtonAlignment(QWidget* formContainer)

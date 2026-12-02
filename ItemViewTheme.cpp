@@ -183,10 +183,14 @@ class ItemSurfaceDelegate final : public QStyledItemDelegate
             }
             syncMenuItemWidget(identity, ink, surface_->accentColor);
             // Identity painting is MenuInk-owned; value delegates and editors stay consumer-owned.
-            if (index.column() == 0)
+            if (index.column() == 0) {
+                painter->save();
+                painter->setFont(contents.font);
                 view_->style()->drawControl(QStyle::CE_ItemViewItem, &contents, painter, view_);
-            else
+                painter->restore();
+            } else {
                 source_->paint(painter, contents, index);
+            }
             return;
         }
         const bool showFill = !index.data(Resources::SuppressItemInteractionFillRole).toBool();
@@ -293,7 +297,8 @@ class ItemSurfaceDelegate final : public QStyledItemDelegate
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
     {
         QSize hint = source_ ? source_->sizeHint(option, index) : QStyledItemDelegate::sizeHint(option, index);
-        if (view_->property("menuItemInk").toBool() && index.column() == 0) {
+        const bool rowMode = view_->selectionBehavior() == QAbstractItemView::SelectRows;
+        if (view_->property("menuItemInk").toBool() && (rowMode || index.column() == 0)) {
             QStyleOptionViewItem contents(option);
             initStyleOption(&contents, index);
             QFont emphasis(contents.font);
