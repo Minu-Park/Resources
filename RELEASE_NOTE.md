@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a themed composer surface that groups a document editor with its actions and preserves the editor focus and press outlines.
+
 - Unify `AnalysisPanelTabs` and general closable `QTabBar` `controlRole="tabClose"` buttons with the borderless 12px `close-48` glyph and `tabSelected` accent synchronization.
 
 - Keep `GraphicsSettingsPanelCloseButton` monochrome across rest, hover, and press while preserving its explicit Active rounded close artwork.

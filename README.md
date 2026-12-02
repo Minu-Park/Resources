@@ -134,6 +134,8 @@ A consumer can call `setTabStripVisible(false)` to collapse both the tab bar and
 
 ## Theme Contract
 
+Use `contentRole="composer"` on a `QFrame` to group a document editor and its actions in a rounded themed surface. A descendant `QPlainTextEdit` with `contentRole="document"` uses the frame as its resting border and keeps the shared hover, focus, and press outlines.
+
 On macOS, themed combo popups disable AppKit's window animation so the list disappears when the control restores its closed border.
 
 MenuInk follows native selection scope: SelectRows emphasizes every cell in the
