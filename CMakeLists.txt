@@ -25,6 +25,7 @@ endif()
 
 # This target uses only Qt; it does not link assets, install themes, or own device behavior.
 qt_add_library(ResourcesWidgets STATIC
+    Widgets/StatusMetrics.h Widgets/StatusMetrics.cpp
     Widgets/DeviceScopeCard.h
     Widgets/DeviceScopeCard.cpp
     Widgets/SearchableTreeWidget.h
@@ -41,7 +42,7 @@ set_target_properties(ResourcesWidgets PROPERTIES EXPORT_NAME Widgets
     VERSION ${PROJECT_VERSION} POSITION_INDEPENDENT_CODE ON)
 install(TARGETS ResourcesWidgets EXPORT ResourcesWidgetsTargets
     ARCHIVE DESTINATION lib COMPONENT PluginSDK EXCLUDE_FROM_ALL)
-install(FILES Widgets/DeviceScopeCard.h Widgets/SearchableTreeWidget.h
+install(FILES Widgets/StatusMetrics.h Widgets/DeviceScopeCard.h Widgets/SearchableTreeWidget.h
     Widgets/SearchableTreeController.h
     DESTINATION include/Resources/Widgets COMPONENT PluginSDK EXCLUDE_FROM_ALL)
 install(EXPORT ResourcesWidgetsTargets NAMESPACE Resources::
@@ -201,6 +202,13 @@ if(RESOURCES_BUILD_MDI_SHADOW_TESTS)
 endif()
 
 if(RESOURCES_BUILD_WIDGET_TESTS)
+    qt_add_executable(StatusMetricsTests tests/StatusMetricsTests.cpp)
+    target_link_libraries(StatusMetricsTests PRIVATE Resources::Widgets Qt6::Test)
+    set_target_properties(StatusMetricsTests PROPERTIES WIN32_EXECUTABLE FALSE)
+    add_test(NAME StatusMetricsTests COMMAND StatusMetricsTests)
+    set_tests_properties(StatusMetricsTests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     qt_add_executable(ResourcesWidgetTests tests/SearchableTreeWidgetTests.cpp)
     target_link_libraries(ResourcesWidgetTests PRIVATE Resources::Widgets Qt6::Test)
     set_target_properties(ResourcesWidgetTests PROPERTIES WIN32_EXECUTABLE FALSE)

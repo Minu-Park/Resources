@@ -264,3 +264,10 @@ QToolButton#DeviceFeatureFavoritesOnly[resourcesKeyboardFocus="true"]:enabled:fo
     min-height: @COMPACT_ACTION_CONTENT_SIZE@px;
     max-height: @COMPACT_ACTION_CONTENT_SIZE@px;
 }
+
+/* Status telemetry dots share the theme's semantic colors. */
+QLabel[statusMetricTone] { min-height: 6px; max-height: 6px; }
+QLabel[statusMetricTone="success"] { background: @SUCCESS@; border-radius: 3px; }
+QLabel[statusMetricTone="warning"] { background: @WARNING@; border-radius: 3px; }
+QLabel[statusMetricTone="error"] { background: @ERROR@; border-radius: 3px; }
+QLabel[statusRole="metricValue"] { font-family: "@FONT_MONO@"; }

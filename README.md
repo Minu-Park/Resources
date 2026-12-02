@@ -166,3 +166,5 @@ See [theme/README.md](theme/README.md) for file ordering and extension rules.
 For macOS combo dismissal changes, configure `RESOURCES_BUILD_TRANSIENT_WINDOW_TESTS=ON` and run `ResourcesTransientWindowTests comboPopupLifecycle comboPopupInDeviceDock` with `QT_QPA_PLATFORM=cocoa`. The lifecycle cases check the native window's animation setting and exercise Escape and selection.
 
 For shadow changes, configure `RESOURCES_BUILD_MDI_SHADOW_TESTS=ON` and run `ResourcesMdiShadowTests` with the offscreen Qt platform. Automated tests do not replace visual checks for native window composition, fractional scaling, and platform-specific chrome.
+
+`StatusMetrics` presents consumer-supplied text with semantic success, warning or error dots. Items specify visibility, omission priority (lower values first), and whether the last remaining item may collapse to a dot. The consumer supplies any width budget, accessible descriptions and domain-specific formatting; the widget measures text and arranges the visible items.

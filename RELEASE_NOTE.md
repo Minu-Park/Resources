@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add reusable `StatusMetrics` with semantic dots, numeric typography and priority-based responsive layout.
+
 - Unify `AnalysisPanelTabs` and general closable `QTabBar` `controlRole="tabClose"` buttons with the borderless 12px `close-48` glyph and `tabSelected` accent synchronization.
 
 - Keep `GraphicsSettingsPanelCloseButton` monochrome across rest, hover, and press while preserving its explicit Active rounded close artwork.

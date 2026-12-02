@@ -609,6 +609,21 @@ private slots:
         QCOMPARE(warning.pixelColor(warning.width() / 2, 0), Resources::themePalette().value("warning"));
         QCOMPARE(counter->palette().color(QPalette::WindowText), Resources::themePalette().value("warningText"));
     }
+    void deviceMetricDotsUseSemanticColors()
+    {
+        for (const auto& entry : {qMakePair("success", "success"),
+                                  qMakePair("warning", "warning"),
+                                  qMakePair("error", "error")}) {
+            QLabel dot;
+            dot.setProperty("statusMetricTone", entry.first);
+            dot.setFixedSize(6, 6);
+            dot.show();
+            QApplication::processEvents();
+            const auto image = dot.grab().toImage();
+            QCOMPARE(image.pixelColor(3, 3), Resources::themePalette().value(entry.second));
+        }
+    }
+
     void graphicsSaveBubbleRoleUsesStatusSurface()
     {
         QStatusBar bar;
