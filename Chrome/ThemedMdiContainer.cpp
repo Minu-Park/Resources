@@ -186,7 +186,7 @@ void ThemedMdiContainer::updateSubWindowMinimumSize()
             {
                 targetMin.setWidth(qMin(targetMin.width(), viewportSize.width()));
             }
-            if (viewportSize.height() >= 0)
+            if (mdi->verticalScrollBarPolicy() == Qt::ScrollBarAlwaysOff && viewportSize.height() >= 0)
             {
                 targetMin.setHeight(qMin(targetMin.height(), viewportSize.height()));
             }
