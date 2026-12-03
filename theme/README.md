@@ -58,7 +58,7 @@ takes precedence when present. Otherwise `layoutRole` selects one shared pattern
 | `caption-stack`, `text-stack` | Dense text composition; spacing comes from layout metrics. |
 | `content`, `page`, `compact-panel`, `section`, `inset` | Shared inset panel and page compositions. |
 | `card`, `header`, `console-header`, `tab-strip` | Compact chrome compositions with retained factory insets. |
-| `bottom-panel`, `tabbed-panel`, `search` | Asymmetric content and search compositions. |
+| `bottom-panel`, `tabbed-panel`, `tabbed-inset`, `search` | Asymmetric content and search compositions. |
 | `form`, `wide-form`, `label-form`, `field-grid`, `compact-form` | Form/grid spacing and label-column behavior. |
 
 Common spacing reads presentation tokens `SPACE_TIGHT`, `SPACE_ROW`, `SPACE_CONTENT`
@@ -69,11 +69,12 @@ insets horizontally by `LAYOUT_COMPACT_INSET` and vertically by `LAYOUT_CARD_INS
 `tab-strip` insets left by `SPACE_CONTENT`, right by `LAYOUT_COMPACT_INSET` and
 top/bottom by `LAYOUT_CARD_INSET_Y`; `console-header` insets left/right by `SPACE_ROW`
 and top/bottom by zero; `bottom-panel` insets by `SPACE_CONTENT` with a zero top,
-`tabbed-panel` by `SPACE_CONTENT` with a `SPACE_ROW` top, and `search` horizontally
+`tabbed-panel` by `SPACE_CONTENT` with a `SPACE_ROW` top, `tabbed-inset` by
+`SPACE_CONTENT` with a `LAYOUT_COMPACT_SPACING` top, and `search` horizontally
 by `LAYOUT_SEARCH_INSET_X`. `actions`, `compact-panel`, `card`, `header`, `search`
 and `compact-form` space by `LAYOUT_COMPACT_SPACING`; `stack`, `tab-strip` and
 `console-header` space by `SPACE_TIGHT`; `caption-stack` and `text-stack` space by
-`LAYOUT_CAPTION_SPACING` and `LAYOUT_TEXT_SPACING`; `flush` and `inset` space by zero.
+`LAYOUT_CAPTION_SPACING` and `LAYOUT_TEXT_SPACING`; `flush`, `inset` and `tabbed-inset` space by zero.
 On `QFormLayout`, `compact-form` sets horizontal spacing to `SPACE_ROW` and vertical
 spacing to `LAYOUT_COMPACT_SPACING` without the `label-form` fixed label width or word
 wrap; on other layouts its spacing is `LAYOUT_COMPACT_SPACING`. These `LAYOUT_*`

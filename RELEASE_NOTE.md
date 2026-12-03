@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the `tabbed-inset` layout role for inset content with a compact top margin.
+
 - Preserve the MDI frame minimum height when the workspace allows vertical scrolling, so content remains reachable in short viewports.
 
 - Add reusable `StatusMetrics` with semantic dots, numeric typography and priority-based responsive layout.

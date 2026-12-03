@@ -2401,6 +2401,7 @@ private:
                 {"search", {searchX, 0, searchX, 0}, compact},
                 {"tab-strip", {content, cardY, compactInset, cardY}, tight},
                 {"inset", {content, content, content, content}, 0},
+                {"tabbed-inset", {content, compact, content, content}, 0},
                 {"header", {content, tight, content, tight}, compact},
                 {"console-header", {row, 0, row, 0}, tight},
                 {"section", {row, row, row, row}, row},

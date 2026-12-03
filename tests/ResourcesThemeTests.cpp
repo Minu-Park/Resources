@@ -460,6 +460,9 @@ private slots:
         root.show(); QApplication::processEvents();
         QCOMPARE(layout->contentsMargins(), QMargins(12, 12, 12, 12));
         QCOMPARE(layout->spacing(), 8);
+        layout->setProperty("layoutRole", "tabbed-inset");
+        QCOMPARE(layout->contentsMargins(), QMargins(12, 6, 12, 12));
+        QCOMPARE(layout->spacing(), 0);
         layout->setProperty("layoutRole", "actions");
         QCOMPARE(layout->contentsMargins(), QMargins());
         QCOMPARE(layout->spacing(), 6);
