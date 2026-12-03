@@ -214,8 +214,13 @@ QTabBar QToolButton[controlRole="tabClose"] {
     background: transparent;
     width: 16px;
     height: 16px;
+    min-width: 16px;
+    max-width: 16px;
+    min-height: 16px;
+    max-height: 16px;
     padding: 0px;
     margin: 0px;
+    border-radius: 0px;
 }
 
 QTabBar QToolButton#ScrollLeftButton {
@@ -239,6 +244,15 @@ QTabBar QToolButton:disabled {
 
     border: none;
     outline: none;
+}
+
+/* The close glyph signals state by ink only. A tab-bar tool-button surface under it would cover
+   the selected tab's indicator. */
+QTabBar QToolButton[controlRole="tabClose"]:hover:!pressed:!checked,
+QTabBar QToolButton[controlRole="tabClose"]:pressed,
+QTabBar QToolButton[controlRole="tabClose"]:disabled {
+    background: transparent;
+    border-radius: 0px;
 }
 
 QTabBar QToolButton::left-arrow {

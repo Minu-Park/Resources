@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the `controlRole="tabClose"` close glyph inside a fixed 16px slot with a transparent background on hover, press and disabled, so it no longer covers the selected tab's bottom indicator.
+
 - Add the `tabbed-inset` layout role for inset content with a compact top margin.
 
 - Preserve the MDI frame minimum height when the workspace allows vertical scrolling, so content remains reachable in short viewports.

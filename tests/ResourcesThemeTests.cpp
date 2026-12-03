@@ -1443,6 +1443,83 @@ private slots:
         }
     }
 
+    void analysisTabCloseKeepsSelectedIndicatorContinuous()
+    {
+        QTabWidget tabs;
+        tabs.setObjectName(QStringLiteral("AnalysisPanelTabs"));
+        tabs.tabBar()->setExpanding(false);
+        for (const QString& title : {QStringLiteral("Projection"), QStringLiteral("Measure")}) {
+            auto* page = new QWidget(&tabs);
+            const int index = tabs.addTab(page, title);
+            auto* closeButton = new QToolButton(tabs.tabBar());
+            closeButton->setObjectName(QStringLiteral("AnalysisTabCloseButton"));
+            closeButton->setText(QStringLiteral("x"));
+            closeButton->setAutoRaise(true);
+            closeButton->setFocusPolicy(Qt::NoFocus);
+            tabs.tabBar()->setTabButton(index, QTabBar::RightSide, closeButton);
+        }
+        tabs.resize(480, 240);
+        tabs.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&tabs));
+        QApplication::processEvents();
+
+        auto* bar = tabs.tabBar();
+        auto* close = qobject_cast<QToolButton*>(bar->tabButton(0, QTabBar::RightSide));
+        QVERIFY(close);
+        QCOMPARE(bar->currentIndex(), 0);
+        const QColor accent = Resources::themePalette().value(QStringLiteral("selectionAccent"));
+
+        // The two bottom rows of the selected tab are its indicator. Count the indicator pixels
+        // under the close button that are not the accent colour.
+        const auto brokenIndicatorPixels = [&]() {
+            const QImage image = bar->grab().toImage();
+            const qreal dpr = image.devicePixelRatio();
+            const QRect tab = bar->tabRect(0);
+            const QRect span = close->geometry().intersected(tab);
+            int broken = 0;
+            for (int row = 0; row < 2; ++row) {
+                const int y = qRound((tab.bottom() - row) * dpr);
+                for (int x = qRound(span.left() * dpr); x < qRound((span.right() + 1) * dpr); ++x) {
+                    const QColor pixel = image.pixelColor(x, y);
+                    if (qAbs(pixel.red() - accent.red()) > 2 || qAbs(pixel.green() - accent.green()) > 2
+                        || qAbs(pixel.blue() - accent.blue()) > 2) {
+                        ++broken;
+                    }
+                }
+            }
+            return broken;
+        };
+        QTRY_COMPARE(close->property("controlRole").toString(), QStringLiteral("tabClose"));
+        QTRY_COMPARE(close->property("tabSelected").toBool(), true);
+
+        QStringList brokenStates;
+        if (close->geometry().bottom() >= bar->tabRect(0).bottom() - 1) {
+            brokenStates << QStringLiteral("geometry=%1").arg(close->geometry().bottom());
+        }
+        const auto probe = [&](const QString& state) {
+            close->update();
+            if (const int broken = brokenIndicatorPixels(); broken > 0) {
+                brokenStates << QStringLiteral("%1=%2").arg(state).arg(broken);
+            }
+        };
+        probe(QStringLiteral("rest"));
+
+        close->setAttribute(Qt::WA_UnderMouse, true);
+        probe(QStringLiteral("hover"));
+
+        QTest::mousePress(close, Qt::LeftButton);
+        QVERIFY(close->isDown());
+        probe(QStringLiteral("pressed"));
+
+        QTest::mouseRelease(close, Qt::LeftButton);
+        close->setAttribute(Qt::WA_UnderMouse, false);
+        close->setEnabled(false);
+        probe(QStringLiteral("disabled"));
+        close->setEnabled(true);
+
+        QVERIFY2(brokenStates.isEmpty(), qPrintable(brokenStates.join(QStringLiteral(", "))));
+    }
+
     void graphicsSettingsCloseButtonKeepsMonochromeArtwork()
     {
         QWidget host;
