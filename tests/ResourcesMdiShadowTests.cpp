@@ -178,6 +178,8 @@ class ResourcesMdiShadowTests final : public QObject {
 private slots:
     void minimumSizeDragKeepsPointerAnchor_data();
     void minimumSizeDragKeepsPointerAnchor();
+    void minimumHeightRespectsVerticalScrollPolicy_data();
+    void minimumHeightRespectsVerticalScrollPolicy();
     void minimumSizeRemainsValidDuringMinimize();
     void activeShadowTracksGeometryAndContract();
     void activeShadowPreservesStackAndActivation();
@@ -328,6 +330,38 @@ void ResourcesMdiShadowTests::minimumSizeDragKeepsPointerAnchor()
                    grownPosition,
                    Qt::LeftButton,
                    Qt::NoButton);
+}
+
+void ResourcesMdiShadowTests::minimumHeightRespectsVerticalScrollPolicy_data()
+{
+    QTest::addColumn<bool>("canScroll");
+
+    QTest::newRow("always-off") << false;
+    QTest::newRow("as-needed") << true;
+}
+
+void ResourcesMdiShadowTests::minimumHeightRespectsVerticalScrollPolicy()
+{
+    QFETCH(const bool, canScroll);
+
+    ThemedMdiArea area;
+    showArea(area);
+    area.setVerticalScrollBarPolicy(canScroll ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
+    area.setFixedHeight(120);
+
+    auto* target = new QMdiSubWindow;
+    target->setWindowFlags(Qt::SubWindow | Qt::FramelessWindowHint);
+    auto* container = new ThemedMdiContainer(target, new FixedMinimumContent, new QMenuBar, target);
+    target->setWidget(container);
+    area.addSubWindow(target);
+    target->show();
+    QCoreApplication::processEvents();
+
+    const int frameMinimum = container->minimumSizeHint().height();
+    const int viewportHeight = area.viewport()->height();
+    QVERIFY(viewportHeight > 0);
+    QVERIFY(viewportHeight < frameMinimum);
+    QCOMPARE(target->minimumHeight(), canScroll ? frameMinimum : viewportHeight);
 }
 
 void ResourcesMdiShadowTests::minimumSizeRemainsValidDuringMinimize()
