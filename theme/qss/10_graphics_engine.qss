@@ -32,6 +32,50 @@ QToolBar#EngineToolBar QToolButton {
     padding: @TOOLBAR_ACTION_PADDING@px;
 }
 
+/* One plain rounded group rectangle around zoom-out, the read-only scale,
+ * and zoom-in. The segments inside carry no outline of their own. */
+QWidget#EngineToolbarZoomCluster {
+    background: @SURFACE@;
+    border: 1px solid @BORDER@;
+    border-radius: 6px;
+}
+QWidget#EngineToolbarZoomCluster QToolButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    min-width: @COMPACT_ACTION_CONTENT_SIZE@px;
+    max-width: @COMPACT_ACTION_CONTENT_SIZE@px;
+    min-height: @SPACE_SECTION@px;
+    max-height: @SPACE_SECTION@px;
+    padding: 0px;
+}
+/* Match the other toolbar glyph buttons: tint only, no fill or outline. */
+QWidget#EngineToolbarZoomCluster QToolButton:enabled:hover {
+    background: transparent;
+    border-color: transparent;
+    color: @HOVERBORDER@;
+}
+QWidget#EngineToolbarZoomCluster QToolButton:enabled:pressed {
+    background: transparent;
+    border-color: transparent;
+    color: @FOCUSBORDER@;
+}
+QWidget#EngineToolbarZoomCluster QToolButton#EngineToolbarZoomOut,
+QWidget#EngineToolbarZoomCluster QToolButton#EngineToolbarZoomIn {
+    font-size: @FONT_TITLE@px;
+    font-weight: @WEIGHT_NORMAL@;
+}
+QLabel#EngineToolbarZoom {
+    background: transparent;
+    border: none;
+    border-radius: 0px;
+    padding: 0 2px;
+    color: @TEXT@;
+    font-family: "@FONT_MONO@", "@FONT_UI@";
+    font-size: @FONT_BODY@px;
+    font-weight: @WEIGHT_EMPHASIS@;
+}
+
 QToolBar::separator {
     background: @BORDER@;
     width: 1px;
