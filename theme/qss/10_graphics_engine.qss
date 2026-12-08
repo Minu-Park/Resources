@@ -150,10 +150,12 @@ QScrollBar#ImageViewOverlayScrollBar:vertical {
     height: 10px;
 }
 
+/* Matching the viewport overlay bubble: a translucent surface capsule with a
+ * hairline outline, so it reads on bright and dark image content alike. */
 QScrollBar#ImageViewOverlayScrollBar::handle:horizontal,
 QScrollBar#ImageViewOverlayScrollBar::handle:vertical {
-    background: rgba(110, 110, 110, 150);
-    border: none;
+    background: rgba(@SURFACE_RGB@, 160);
+    border: 1px solid rgba(@BORDER_RGB@, 190);
     border-radius: 5px;
     min-width: 34px;
     min-height: 34px;
@@ -162,7 +164,8 @@ QScrollBar#ImageViewOverlayScrollBar::handle:vertical {
 
 QScrollBar#ImageViewOverlayScrollBar::handle:horizontal:hover,
 QScrollBar#ImageViewOverlayScrollBar::handle:vertical:hover {
-    background: rgba(95, 95, 95, 190);
+    background: rgba(@SURFACE_RGB@, 210);
+    border-color: rgba(@CONTROLBORDER_RGB@, 230);
 }
 
 QScrollBar#ImageViewOverlayScrollBar::add-line,
