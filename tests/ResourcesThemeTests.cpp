@@ -627,26 +627,47 @@ private slots:
         }
     }
 
-    void graphicsSaveBubbleRoleUsesStatusSurface()
+    void graphicsViewportOverlayErrorKindColorsOnlyTheText()
     {
-        QStatusBar bar;
-        bar.setSizeGripEnabled(false);
-        auto* bubble = new QWidget(&bar);
-        bubble->setObjectName(QStringLiteral("EngineStatusSave"));
-        bubble->setProperty("statusRole", "save");
-        bubble->setAttribute(Qt::WA_StyledBackground);
-        auto* layout = new QHBoxLayout(bubble);
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->addWidget(new QLabel(QStringLiteral("Saving frame.png…"), bubble));
-        bar.addWidget(bubble);
-        bar.setFixedHeight(32);
-        bar.show();
+        QWidget host;
+        host.resize(400, 200);
+        auto* overlay = new QWidget(&host);
+        overlay->setObjectName(QStringLiteral("EngineViewportOverlay"));
+        overlay->setAttribute(Qt::WA_StyledBackground);
+        auto* layout = new QHBoxLayout(overlay);
+        layout->setContentsMargins(8, 2, 8, 2);
+        auto* text = new QLabel(QStringLiteral("Save failed: frame.png"), overlay);
+        text->setObjectName(QStringLiteral("EngineViewportOverlayText"));
+        layout->addWidget(text);
+        overlay->setGeometry(240, 150, 140, 28);
+        host.show();
+        QApplication::processEvents();
+        const QColor neutralInk = text->palette().color(QPalette::WindowText);
+        const QColor neutralBorder = overlay->grab().toImage().pixelColor(76, 0);
+
+        text->setProperty("messageKind", "error");
+        if (QStyle* style = text->style()) { style->unpolish(text); style->polish(text); }
         QApplication::processEvents();
 
-        QVERIFY(bubble->height() >= 24);
-        const QImage surface = bubble->grab().toImage();
-        QVERIFY(!surface.isNull());
-        QCOMPARE(surface.pixelColor(surface.width() / 2, 0), Resources::themePalette().value("controlBorder"));
+        // QSS paints the label ink directly, so inspect the rendered text pixels.
+        const QImage rendered = overlay->grab().toImage();
+        bool redInk = false;
+        for (int y = 0; y < rendered.height() && !redInk; ++y)
+        {
+            for (int x = 0; x < rendered.width(); ++x)
+            {
+                const QColor ink = rendered.pixelColor(x, y);
+                if (ink.red() > ink.green() + 24 && ink.red() > ink.blue() + 24)
+                {
+                    redInk = true;
+                    break;
+                }
+            }
+        }
+        QVERIFY2(redInk, "the error state colors the text ink");
+        Q_UNUSED(neutralInk);
+        // The outline keeps its neutral colour in every message state.
+        QCOMPARE(rendered.pixelColor(76, 0), neutralBorder);
     }
 
     void deviceCounterRoleResolvesInDevicePanelRow()

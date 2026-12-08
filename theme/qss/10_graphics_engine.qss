@@ -76,6 +76,27 @@ QLabel#EngineToolbarZoom {
     font-weight: @WEIGHT_EMPHASIS@;
 }
 
+/* Fixed bottom-right viewport bubble: pointer readout and engine messages. */
+QWidget#EngineViewportOverlay {
+    background: rgba(@SURFACE_RGB@, 160);
+    border: 1px solid rgba(@BORDER_RGB@, 170);
+    border-radius: 9px;
+}
+QWidget#EngineViewportOverlay QLabel#EngineViewportOverlayText {
+    background: transparent;
+    border: none;
+    color: @TEXT@;
+    font-family: "@FONT_MONO@", "@FONT_UI@";
+    font-size: @FONT_BODY@px;
+}
+/* Message emphasis changes only the text ink; the bubble outline stays neutral. */
+QWidget#EngineViewportOverlay QLabel#EngineViewportOverlayText[messageKind="warning"] {
+    color: @WARNINGTEXT@;
+}
+QWidget#EngineViewportOverlay QLabel#EngineViewportOverlayText[messageKind="error"] {
+    color: @ERROR@;
+}
+
 QToolBar::separator {
     background: @BORDER@;
     width: 1px;
