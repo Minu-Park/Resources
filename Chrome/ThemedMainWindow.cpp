@@ -20,7 +20,7 @@ ThemedMainWindow::ThemedMainWindow(QWidget* parent) : QMainWindow(parent) {
     setObjectName(QStringLiteral("ThemedMainWindow"));
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
     setAttribute(Qt::WA_TranslucentBackground);
-    setContentsMargins(1, 1, 1, 1);
+    setContentsMargins(0, 0, 0, 0);
     setProperty("maximized", false);
     setMouseTracking(true);
     setCursor(Qt::ArrowCursor);
@@ -258,7 +258,7 @@ void ThemedMainWindow::updateWindowChromeState() {
 
 void ThemedMainWindow::applyWindowChromeState(bool maximized) {
     _windowChromeMaximized = maximized;
-    setContentsMargins(maximized ? QMargins(0, 0, 0, 0) : QMargins(1, 1, 1, 1));
+    setContentsMargins(0, 0, 0, 0);
     setProperty("maximized", maximized);
     style()->unpolish(this);
     style()->polish(this);

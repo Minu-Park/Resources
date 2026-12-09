@@ -100,7 +100,9 @@ QColor borderColor();
 bool setBorderColor(const QColor& color);
 
 /**
- * @brief Renders the frameless main window border and background with correct rounded edges.
+ * @brief Renders the frameless main window shell: one surface fill with rounded
+ *        corners when not edge-to-edge, or a plain surface fill when maximized.
+ *        No outer border ring is painted; the name is retained for callers.
  */
 void paintMainWindowBorder(QWidget* window, QPainter& painter, bool maximized, bool forceRounded);
 

@@ -3,7 +3,6 @@
 #include <QApplication>
 #include <QWidget>
 #include <QPainter>
-#include <QPen>
 #include <QPixmap>
 
 namespace Resources {
@@ -31,28 +30,20 @@ void paintMainWindowBorder(QWidget* window, QPainter& painter, bool maximized, b
     }
 
     // Main-window corners use the translucent backing store instead of a binary
-    // QBitmap mask so antialiased edge pixels are not hard-clipped.
+    // QBitmap mask so antialiased edge pixels are not hard-clipped. One surface
+    // fill over the full window rect: no border-colored outer ring or pen, so
+    // the straight outer edges carry no light line.
     painter.setCompositionMode(QPainter::CompositionMode_Source);
     painter.fillRect(window->rect(), Qt::transparent);
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setPen(Qt::NoPen);
-    painter.setBrush(borderColor());
+    painter.setBrush(Resources::themePalette().value(QStringLiteral("surface")));
 
     qreal outerRadius = 13.0;
     qreal innerRadius = 12.0;
     getPlatformWindowRadius(outerRadius, innerRadius);
 
     painter.drawRoundedRect(QRectF(0.0, 0.0, window->width(), window->height()), outerRadius, outerRadius);
-
-    // Fill interior with white (1px inset, slightly smaller radius).
-    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-    painter.setBrush(Resources::themePalette().value(QStringLiteral("surface")));
-    painter.drawRoundedRect(QRectF(1.0, 1.0, window->width() - 2.0, window->height() - 2.0), innerRadius, innerRadius);
-
-    // Draw smooth 1px border.
-    painter.setPen(QPen(borderColor(), 1.0));
-    painter.setBrush(Qt::NoBrush);
-    painter.drawRoundedRect(QRectF(0.5, 0.5, window->width() - 1.0, window->height() - 1.0), innerRadius, innerRadius);
 }
 
 void getPlatformWindowRadius(qreal& outer, qreal& inner)

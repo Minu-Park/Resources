@@ -1,4 +1,5 @@
 #include "Resources.h"
+#include "Chrome/ThemedMainWindow.h"
 #include "Chrome/ThemedMdiTitleBar.h"
 #include "Chrome/ThemedMainTitleBar.h"
 #include "Chrome/ThemedDockTitleBar.h"
@@ -1644,6 +1645,52 @@ private slots:
             if (image.pixelColor(x, y) == borderColor) ++borderPixels;
         }
         QCOMPARE(borderPixels, qRound(dpr));
+    }
+
+    void mainWindowHasZeroContentsMarginsInEveryState()
+    {
+        ThemedMainWindow window;
+        window.resize(400, 300);
+        QCOMPARE(window.contentsMargins(), QMargins());
+        window.prepareForMaximizeTransition();
+        QCOMPARE(window.contentsMargins(), QMargins());
+        window.prepareForRestoreTransition();
+        QCOMPARE(window.contentsMargins(), QMargins());
+    }
+
+    void mainWindowBorderPaintUsesSurfaceAtStraightEdges()
+    {
+        QWidget window;
+        window.resize(400, 300);
+        QVERIFY2(window.width() == 400 && window.height() == 300, "fixture window must be 400x300");
+
+        QImage image(400, 300, QImage::Format_ARGB32);
+        image.fill(Qt::transparent);
+        {
+            QPainter painter(&image);
+            Resources::paintMainWindowBorder(&window, painter, false, true);
+        }
+
+        QColor surface = Resources::themePalette().value(QStringLiteral("surface"));
+        surface.setAlpha(255);
+        const QColor border = Resources::themePalette().value(QStringLiteral("border"));
+        QVERIFY2(surface != border, "test oracle needs distinct surface and border colors");
+
+        QCOMPARE(image.pixelColor(0, 150), surface);
+        QCOMPARE(image.pixelColor(200, 0), surface);
+        QCOMPARE(image.pixelColor(0, 150).alpha(), 255);
+        QCOMPARE(image.pixelColor(200, 0).alpha(), 255);
+
+        const int guard = 20;
+        for (int y = guard; y < 300 - guard; ++y) {
+            QVERIFY2(image.pixelColor(0, y) != border, qPrintable(QStringLiteral("left edge y=%1 is border").arg(y)));
+            QVERIFY2(image.pixelColor(399, y) != border, qPrintable(QStringLiteral("right edge y=%1 is border").arg(y)));
+        }
+        for (int x = guard; x < 400 - guard; ++x) {
+            QVERIFY2(image.pixelColor(x, 0) != border, qPrintable(QStringLiteral("top edge x=%1 is border").arg(x)));
+            QVERIFY2(image.pixelColor(x, 299) != border, qPrintable(QStringLiteral("bottom edge x=%1 is border").arg(x)));
+        }
+        QCOMPARE(image.pixelColor(0, 0).alpha(), 0);
     }
 };
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Remove the 1px light line on the app outer edge: the non-maximized main window paints one `surface` rounded rect over the full window rect (no `border`-colored outer ring or pen), and `ThemedMainWindow` uses zero contents margins in every state so content reaches the window edge. Maximized/fullscreen painting is unchanged, and edge resizing keeps its 6px hit zone from the app-wide event filter. `paintMainWindowBorder` keeps its name/API as the shell painter.
+
 - Darken the generic scrollbar handle so it stays legible on light surfaces: the resting handle uses `secondaryText`, and hover and press use `text`. The transparent track and all scrollbar geometry are unchanged, and the GraphicsEngine image-view overlay scrollbars keep their translucent capsule styling.
 
 - Keep the `controlRole="tabClose"` close glyph inside a fixed 16px slot with a transparent background on hover, press and disabled, so it no longer covers the selected tab's bottom indicator.
