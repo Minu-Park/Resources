@@ -13,6 +13,7 @@
 #include <QMouseEvent>
 #include <QMdiSubWindow>
 #include <QPointer>
+#include <QScrollBar>
 #include <QTest>
 #include <QWidget>
 
@@ -192,6 +193,7 @@ private slots:
     void profilingTracksPaintWithoutRebuildingCache();
     void installedThemeKeepsMdiRadiusConsistent();
     void maximizedContainerLeavesEveryEdgeToTheShell();
+    void scrollbarTracksAndCornerSitOnWorkspace();
 };
 
 void ResourcesMdiShadowTests::minimumSizeDragKeepsPointerAnchor_data()
@@ -1121,6 +1123,68 @@ void ResourcesMdiShadowTests::maximizedContainerLeavesEveryEdgeToTheShell()
     QTRY_COMPARE(container->layout()->contentsMargins(), QMargins(1, 1, 1, 1));
 
     qApp->setStyleSheet(previousStyleSheet);
+}
+
+void ResourcesMdiShadowTests::scrollbarTracksAndCornerSitOnWorkspace()
+{
+    const QString previousStyleSheet = qApp->styleSheet();
+    const auto restoreStyleSheet = qScopeGuard(
+        [&previousStyleSheet]() { qApp->setStyleSheet(previousStyleSheet); });
+    Resources::installResources(*qApp);
+
+    const QColor workspace = Resources::themePalette().value(QStringLiteral("workspace"));
+    QVERIFY(workspace.isValid());
+    QVERIFY(workspace != QColor(Qt::white));
+
+    ThemedMdiArea area;
+    area.setFrameShape(QFrame::NoFrame);
+    area.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+    area.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+    area.resize(400, 300);
+
+    auto* target = new QMdiSubWindow;
+    target->setWidget(new QWidget);
+    area.addSubWindow(target);
+    target->setGeometry(0, 0, 900, 700);
+    target->show();
+    area.show();
+    QCoreApplication::processEvents();
+
+    QScrollBar* verticalBar = area.verticalScrollBar();
+    QScrollBar* horizontalBar = area.horizontalScrollBar();
+    QVERIFY(verticalBar->isVisible());
+    QVERIFY(horizontalBar->isVisible());
+    verticalBar->setValue(verticalBar->minimum());
+    horizontalBar->setValue(horizontalBar->minimum());
+    QCoreApplication::processEvents();
+
+    const QImage image = area.grab().toImage();
+    QVERIFY(!image.isNull());
+    const qreal dpr = image.devicePixelRatio();
+    const auto pixelAt = [&image, dpr](const QPoint& point) {
+        return image.pixelColor(qFloor(point.x() * dpr), qFloor(point.y() * dpr));
+    };
+
+    // The scroll bars are children of QMdiArea's internal container, so map
+    // their rects into area coordinates before sampling the grab.
+    const QRect verticalRect(verticalBar->mapTo(&area, QPoint(0, 0)), verticalBar->size());
+    const QRect horizontalRect(horizontalBar->mapTo(&area, QPoint(0, 0)), horizontalBar->size());
+    QVERIFY(verticalRect.width() > 0 && verticalRect.height() > 0);
+    QVERIFY(horizontalRect.width() > 0 && horizontalRect.height() > 0);
+
+    // Both handles sit at the top/left at the minimum value, so the far ends
+    // of each track and the corner square show only the track surface.
+    const QPoint verticalTrack(verticalRect.center().x(), verticalRect.bottom() - 3);
+    const QPoint horizontalTrack(horizontalRect.right() - 3, horizontalRect.center().y());
+    const QRect corner(verticalRect.x(), horizontalRect.y(),
+                       verticalRect.width(), horizontalRect.height());
+    QVERIFY(corner.width() > 0);
+    QVERIFY(corner.height() > 0);
+    const QPoint cornerPoint = corner.center();
+
+    QCOMPARE(pixelAt(verticalTrack), workspace);
+    QCOMPARE(pixelAt(horizontalTrack), workspace);
+    QCOMPARE(pixelAt(cornerPoint), workspace);
 }
 
 QTEST_MAIN(ResourcesMdiShadowTests)

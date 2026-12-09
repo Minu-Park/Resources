@@ -1,6 +1,7 @@
 /* theme/qss/40_chrome.qss: single-theme stylesheet part; keep load order in Resources.cpp. */
 
 QMdiArea {
+    background: @WORKSPACE@;
     border: none;
 }
 
