@@ -15,6 +15,15 @@ StatusMetrics::StatusMetrics(QWidget* parent) : QLabel(parent)
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 }
 
+void StatusMetrics::setTrailingInset(int inset)
+{
+    const int clamped = qMax(0, inset);
+    if (_trailingInset == clamped) return;
+    _trailingInset = clamped;
+    updateGeometry();
+    arrange();
+}
+
 void StatusMetrics::setItems(const QVector<Item>& items)
 {
     while (_dots.size() < items.size()) {
@@ -65,6 +74,7 @@ QSize StatusMetrics::sizeHint() const
     int width = 0;
     for (int i = 0; i < _items.size(); ++i)
         if (_items[i].visible) width += itemWidth(i) + (width ? metricGap : 0);
+    if (width > 0) width += _trailingInset;
     if (_widthBudget >= 0) width = qMin(width, _widthBudget);
     return {width, QLabel::sizeHint().height()};
 }
@@ -99,7 +109,8 @@ void StatusMetrics::arrange()
             if (shown[i]) result += widths[i] + (result ? metricGap : 0);
         return result;
     };
-    const int available = _widthBudget < 0 ? width() : qMin(width(), _widthBudget);
+    const int limit = _widthBudget < 0 ? width() : qMin(width(), _widthBudget);
+    const int available = qMax(0, limit - _trailingInset);
     int remaining = std::count(shown.begin(), shown.end(), true);
     for (int i : order) {
         if (total() <= available) break;
@@ -111,7 +122,8 @@ void StatusMetrics::arrange()
         shown[i] = false;
         --remaining;
     }
-    int x = width() - total();
+    const int xStart = width() - _trailingInset - total();
+    int x = qMax(0, xStart);
     for (int i = 0; i < shown.size(); ++i) {
         const bool dotOnly = widths[i] == dotSize;
         _dots[i]->setVisible(shown[i]);

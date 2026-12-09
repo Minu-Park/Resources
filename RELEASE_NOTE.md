@@ -9,6 +9,7 @@
 - Preserve the MDI frame minimum height when the workspace allows vertical scrolling, so content remains reachable in short viewports.
 
 - Add reusable `StatusMetrics` with semantic dots, numeric typography and priority-based responsive layout.
+- Add `StatusMetrics::trailingInset`, reserved after the rightmost metric; the installed theme defaults it to 8px for statusbar placement.
 - Add a themed composer surface that groups a document editor with its actions and preserves the editor focus and press outlines.
 
 - Unify `AnalysisPanelTabs` and general closable `QTabBar` `controlRole="tabClose"` buttons with the borderless 12px `close-48` glyph and `tabSelected` accent synchronization.

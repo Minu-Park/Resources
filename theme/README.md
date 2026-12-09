@@ -121,7 +121,7 @@ bubble in the device-panel counter row or a statusbar: surface capsule,
 capsule geometry, so the panel row does not depend on the statusbar height or
 border rules. Use it for live counters such as fps, delivered frames and drops.
 `failedState="warning"` switches the outline and text to the warning roles for a
-nonzero failed counter. `StatusMetrics` uses `statusMetricTone` (`success`, `warning`, or `error`) for its dots and `statusRole="metricValue"` for monospace values. The former `statusRole="deviceFps"` and `statusRole="deviceFailed"` roles and the per-plugin status-label selectors were removed with the plugin widget libraries.
+nonzero failed counter. `StatusMetrics` uses `statusMetricTone` (`success`, `warning`, or `error`) for its dots and `statusRole="metricValue"` for monospace values. The installed theme sets `qproperty-trailingInset: 8` on `StatusMetrics`, reserving 8px after the rightmost metric so permanent statusbar metrics align with the 12px content inset. The former `statusRole="deviceFps"` and `statusRole="deviceFailed"` roles and the per-plugin status-label selectors were removed with the plugin widget libraries.
 
 `stateRole="deviceState"` on a panel-header `QLabel` selects the compact state
 token (`Idle`, `Connected` or `Live`): primary text and widget-bold weight without

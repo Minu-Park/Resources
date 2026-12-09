@@ -5,6 +5,7 @@
 #include "Chrome/ThemedDialog.h"
 #include "Widgets/DeviceScopeCard.h"
 #include "Widgets/SearchableTreeWidget.h"
+#include "Widgets/StatusMetrics.h"
 #include <QMainWindow>
 #include <QDockWidget>
 #include <QMdiSubWindow>
@@ -625,6 +626,10 @@ private slots:
             const auto image = dot.grab().toImage();
             QCOMPARE(image.pixelColor(3, 3), Resources::themePalette().value(entry.second));
         }
+        StatusMetrics metrics;
+        metrics.show();
+        QApplication::processEvents();
+        QCOMPARE(metrics.trailingInset(), 8);
     }
 
     void graphicsViewportOverlayErrorKindColorsOnlyTheText()

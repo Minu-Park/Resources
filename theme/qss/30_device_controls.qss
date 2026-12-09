@@ -265,6 +265,10 @@ QToolButton#DeviceFeatureFavoritesOnly[resourcesKeyboardFocus="true"]:enabled:fo
     max-height: @COMPACT_ACTION_CONTENT_SIZE@px;
 }
 
+StatusMetrics {
+    qproperty-trailingInset: 8;
+}
+
 /* Status telemetry dots share the theme's semantic colors. */
 QLabel[statusMetricTone] { min-height: 6px; max-height: 6px; }
 QLabel[statusMetricTone="success"] { background: @SUCCESS@; border-radius: 3px; }
