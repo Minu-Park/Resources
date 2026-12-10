@@ -75,7 +75,9 @@ QPushButton#TitleMinButton,
 QPushButton#TitleMaxButton,
 QPushButton#TitleCloseButton,
 QPushButton#DockMaxButton,
-QPushButton#DockCloseButton {
+QPushButton#DockCloseButton,
+QToolButton#GraphicsSourceTabDetachButton,
+QToolButton#GraphicsSourceTabCloseButton {
     border: none;
     background: transparent;
     border-radius: 6px;
@@ -106,7 +108,9 @@ QPushButton#TitleMinButton:hover,
 QPushButton#TitleMaxButton:hover,
 QPushButton#TitleCloseButton:hover,
 QPushButton#DockMaxButton:hover,
-QPushButton#DockCloseButton:hover {
+QPushButton#DockCloseButton:hover,
+QToolButton#GraphicsSourceTabDetachButton:hover,
+QToolButton#GraphicsSourceTabCloseButton:hover {
     background: transparent;
 }
 
@@ -118,7 +122,9 @@ QPushButton#TitleMinButton:pressed,
 QPushButton#TitleMaxButton:pressed,
 QPushButton#TitleCloseButton:pressed,
 QPushButton#DockMaxButton:pressed,
-QPushButton#DockCloseButton:pressed {
+QPushButton#DockCloseButton:pressed,
+QToolButton#GraphicsSourceTabDetachButton:pressed,
+QToolButton#GraphicsSourceTabCloseButton:pressed {
     background-color: transparent;
 }/* MDI SubWindow Custom Container */
 QWidget#ThemedMdiShadow {

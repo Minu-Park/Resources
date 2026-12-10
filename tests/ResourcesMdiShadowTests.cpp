@@ -13,7 +13,9 @@
 #include <QMouseEvent>
 #include <QMdiSubWindow>
 #include <QPointer>
+#include <QPushButton>
 #include <QScrollBar>
+#include <QSignalSpy>
 #include <QTest>
 #include <QWidget>
 
@@ -194,6 +196,8 @@ private slots:
     void installedThemeKeepsMdiRadiusConsistent();
     void maximizedContainerLeavesEveryEdgeToTheShell();
     void scrollbarTracksAndCornerSitOnWorkspace();
+    void minimizeOverrideAndTitleButtonLabels();
+    void sourceTabButtonSelectorsJoinAssembledTheme();
 };
 
 void ResourcesMdiShadowTests::minimumSizeDragKeepsPointerAnchor_data()
@@ -1185,6 +1189,146 @@ void ResourcesMdiShadowTests::scrollbarTracksAndCornerSitOnWorkspace()
     QCOMPARE(pixelAt(verticalTrack), workspace);
     QCOMPARE(pixelAt(horizontalTrack), workspace);
     QCOMPARE(pixelAt(cornerPoint), workspace);
+}
+
+void ResourcesMdiShadowTests::minimizeOverrideAndTitleButtonLabels()
+{
+    const QString previousStyleSheet = qApp->styleSheet();
+    const auto restoreStyleSheet = qScopeGuard(
+        [&previousStyleSheet]() { qApp->setStyleSheet(previousStyleSheet); });
+    Resources::installResources(*qApp);
+
+    ThemedMdiArea area;
+    showArea(area);
+
+    auto* target = new QMdiSubWindow;
+    target->setWindowFlags(Qt::SubWindow | Qt::FramelessWindowHint);
+    auto* container = new ThemedMdiContainer(target, new QWidget, new QMenuBar, target);
+    target->setWidget(container);
+    area.addSubWindow(target);
+    target->setGeometry(60, 60, 520, 360);
+    target->show();
+    area.setActiveSubWindow(target);
+    QCoreApplication::processEvents();
+
+    QWidget* titleBar = container->findChild<QWidget*>(QStringLiteral("ThemedMdiTitleBar"));
+    QVERIFY(titleBar);
+    const QList<QPushButton*> buttons = titleBar->findChildren<QPushButton*>();
+    QCOMPARE(buttons.size(), 3);
+    QCOMPARE(buttons.at(0)->objectName(), QStringLiteral("TitleMinButton"));
+    QCOMPARE(buttons.at(1)->objectName(), QStringLiteral("TitleMaxButton"));
+    QCOMPARE(buttons.at(2)->objectName(), QStringLiteral("TitleCloseButton"));
+    QPushButton* minButton = buttons.at(0);
+    QPushButton* maxButton = buttons.at(1);
+    QPushButton* closeButton = buttons.at(2);
+    QVERIFY(minButton->x() < maxButton->x());
+    QVERIFY(maxButton->x() < closeButton->x());
+    for (QPushButton* button : buttons) {
+        QCOMPARE(button->iconSize(), QSize(16, 16));
+        // The chrome QSS fixes the 20px width; the QPushButton font minimum
+        // can raise the laid-out height above the QSS 20px height.
+        QCOMPARE(button->width(), 20);
+        QVERIFY(button->height() >= 20);
+    }
+
+    QVERIFY(!container->hasMinimizeActionOverride());
+    QCOMPARE(minButton->toolTip(), QStringLiteral("Minimize"));
+    QCOMPARE(minButton->accessibleName(), QStringLiteral("Minimize"));
+    QCOMPARE(maxButton->toolTip(), QStringLiteral("Maximize"));
+    QCOMPARE(maxButton->accessibleName(), QStringLiteral("Maximize"));
+    QCOMPARE(closeButton->toolTip(), QStringLiteral("Close"));
+    QCOMPARE(closeButton->accessibleName(), QStringLiteral("Close"));
+
+    QSignalSpy overrideSpy(container, &ThemedMdiContainer::minimizeOverrideTriggered);
+
+    // Without an override the Minimize-slot button minimizes as before.
+    minButton->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(overrideSpy.count(), 0);
+    QVERIFY(target->isMinimized());
+    target->showNormal();
+    area.setActiveSubWindow(target);
+    QCoreApplication::processEvents();
+    QVERIFY(!target->isMinimized());
+
+    // With an override the same button reports the override instead of minimizing.
+    container->setMinimizeActionOverride(QStringLiteral("Attach Back"));
+    QVERIFY(container->hasMinimizeActionOverride());
+    QCOMPARE(minButton->toolTip(), QStringLiteral("Attach Back"));
+    QCOMPARE(minButton->accessibleName(), QStringLiteral("Attach Back"));
+
+    const QImage restingOutline = minButton->icon().pixmap(QSize(16, 16)).toImage();
+    QVERIFY(!restingOutline.isNull());
+    QEvent enter(QEvent::Enter);
+    QCoreApplication::sendEvent(minButton, &enter);
+    const QImage hoveredRounded = minButton->icon().pixmap(QSize(16, 16)).toImage();
+    QVERIFY(hoveredRounded != restingOutline);
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(minButton, &leave);
+    QCOMPARE(minButton->icon().pixmap(QSize(16, 16)).toImage(), restingOutline);
+
+    minButton->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(overrideSpy.count(), 1);
+    QVERIFY(!target->isMinimized());
+    QVERIFY(target->isVisibleTo(&area));
+
+    // Maximize/Restore labeling follows the shell state, via the button and externally.
+    maxButton->click();
+    QCoreApplication::processEvents();
+    QVERIFY(target->isMaximized());
+    QCOMPARE(maxButton->toolTip(), QStringLiteral("Restore"));
+    QCOMPARE(maxButton->accessibleName(), QStringLiteral("Restore"));
+    maxButton->click();
+    QCoreApplication::processEvents();
+    QVERIFY(!target->isMaximized());
+    QCOMPARE(maxButton->toolTip(), QStringLiteral("Maximize"));
+    QCOMPARE(maxButton->accessibleName(), QStringLiteral("Maximize"));
+
+    target->showMaximized();
+    QCoreApplication::processEvents();
+    QCOMPARE(maxButton->toolTip(), QStringLiteral("Restore"));
+    QCOMPARE(maxButton->accessibleName(), QStringLiteral("Restore"));
+    target->showNormal();
+    area.setActiveSubWindow(target);
+    QCoreApplication::processEvents();
+    QCOMPARE(maxButton->toolTip(), QStringLiteral("Maximize"));
+
+    // Clearing the override restores ordinary minimize behavior and labeling.
+    container->clearMinimizeActionOverride();
+    QVERIFY(!container->hasMinimizeActionOverride());
+    QCOMPARE(minButton->toolTip(), QStringLiteral("Minimize"));
+    QCOMPARE(minButton->accessibleName(), QStringLiteral("Minimize"));
+    minButton->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(overrideSpy.count(), 1);
+    QVERIFY(target->isMinimized());
+    target->showNormal();
+    area.setActiveSubWindow(target);
+    QCoreApplication::processEvents();
+
+    // An empty override label also clears.
+    container->setMinimizeActionOverride(QStringLiteral("Attach Back"));
+    QVERIFY(container->hasMinimizeActionOverride());
+    container->setMinimizeActionOverride(QString());
+    QVERIFY(!container->hasMinimizeActionOverride());
+    QCOMPARE(minButton->toolTip(), QStringLiteral("Minimize"));
+}
+
+void ResourcesMdiShadowTests::sourceTabButtonSelectorsJoinAssembledTheme()
+{
+    const QString previousStyleSheet = qApp->styleSheet();
+    const auto restoreStyleSheet = qScopeGuard(
+        [&previousStyleSheet]() { qApp->setStyleSheet(previousStyleSheet); });
+    Resources::installResources(*qApp);
+
+    const QString styleSheet = qApp->styleSheet();
+    QVERIFY(styleSheet.contains(QStringLiteral("QToolButton#GraphicsSourceTabDetachButton")));
+    QVERIFY(styleSheet.contains(QStringLiteral("QToolButton#GraphicsSourceTabCloseButton")));
+    QVERIFY(styleSheet.contains(
+        QStringLiteral("QToolButton#GraphicsSourceTabDetachButton:hover")));
+    QVERIFY(styleSheet.contains(
+        QStringLiteral("QToolButton#GraphicsSourceTabCloseButton:pressed")));
 }
 
 QTEST_MAIN(ResourcesMdiShadowTests)

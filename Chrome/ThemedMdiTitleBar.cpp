@@ -74,7 +74,15 @@ ThemedMdiTitleBar::ThemedMdiTitleBar(QMdiSubWindow* subWindow, QMenuBar* menuBar
     buttonLayout->addWidget(_closeButton, 0, Qt::AlignVCenter);
     layout->addLayout(buttonLayout);
 
+    updateMinimizeButtonLabel();
+    _closeButton->setToolTip(tr("Close"));
+    _closeButton->setAccessibleName(tr("Close"));
+
     connect(_minButton, &QPushButton::clicked, [this]() {
+        if (hasMinimizeActionOverride()) {
+            emit minimizeOverrideTriggered();
+            return;
+        }
         _subWindow->setProperty("wasMaximizedBeforeMinimize", _subWindow->isMaximized());
         _subWindow->setMinimumSize(QSize(0, 0));
         _subWindow->showMinimized();
@@ -100,6 +108,7 @@ ThemedMdiTitleBar::ThemedMdiTitleBar(QMdiSubWindow* subWindow, QMenuBar* menuBar
     setMouseTracking(true);
 
     // Register event filters to handle mouse hover swap dynamically
+    _subWindow->installEventFilter(this);
     _minButton->installEventFilter(this);
     _maxButton->installEventFilter(this);
     _closeButton->installEventFilter(this);
@@ -171,10 +180,44 @@ void ThemedMdiTitleBar::mouseDoubleClickEvent(QMouseEvent* event)
     }
 }
 
+void ThemedMdiTitleBar::setMinimizeActionOverride(const QString& label)
+{
+    if (label.isEmpty()) {
+        clearMinimizeActionOverride();
+        return;
+    }
+    _minimizeOverrideLabel = label;
+    updateMinimizeButtonLabel();
+}
+
+void ThemedMdiTitleBar::clearMinimizeActionOverride()
+{
+    _minimizeOverrideLabel.clear();
+    updateMinimizeButtonLabel();
+}
+
+bool ThemedMdiTitleBar::hasMinimizeActionOverride() const
+{
+    return !_minimizeOverrideLabel.isEmpty();
+}
+
+void ThemedMdiTitleBar::updateMinimizeButtonLabel()
+{
+    if (!_minButton) {
+        return;
+    }
+    const QString label = hasMinimizeActionOverride() ? _minimizeOverrideLabel : tr("Minimize");
+    _minButton->setToolTip(label);
+    _minButton->setAccessibleName(label);
+}
+
 void ThemedMdiTitleBar::updateMaximizeIcon()
 {
     bool isMax = _subWindow->isMaximized();
     _maxButton->setProperty("maximized", isMax);
+    const QString label = isMax ? tr("Restore") : tr("Maximize");
+    _maxButton->setToolTip(label);
+    _maxButton->setAccessibleName(label);
 
     bool underMouse = _maxButton->underMouse();
     QString path = underMouse ? QStringLiteral(":/Resources/icon/maximize-window-rounded-48.png") : QStringLiteral(":/Resources/icon/maximize-window-outline-48.png");
@@ -183,7 +226,10 @@ void ThemedMdiTitleBar::updateMaximizeIcon()
 
 bool ThemedMdiTitleBar::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == _minButton) {
+    if (watched == _subWindow && event->type() == QEvent::WindowStateChange) {
+        updateMaximizeIcon();
+    }
+    else if (watched == _minButton) {
         if (event->type() == QEvent::Enter) {
             _minButton->setIcon(createSmoothIcon(QStringLiteral(":/Resources/icon/minimize-window-rounded-48.png"), QSize(16, 16)));
         } else if (event->type() == QEvent::Leave) {

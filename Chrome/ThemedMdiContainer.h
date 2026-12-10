@@ -20,10 +20,25 @@ public:
     void setFrameCornerRadius(int radius);
     QWidget* takeContent();
     void restoreContent(QWidget* content);
+
+    /**
+     * @brief Replaces this shell's Minimize-slot action with a caller-owned action.
+     *
+     * The existing Minimize button keeps its slot, icon, and hover swap, but
+     * clicking it emits minimizeOverrideTriggered() instead of minimizing,
+     * and its tooltip and accessible name become @p label. Other shells are
+     * unaffected. An empty label clears the override.
+     */
+    void setMinimizeActionOverride(const QString& label);
+    /** @brief Restores this shell's Minimize button to normal minimize behavior. */
+    void clearMinimizeActionOverride();
+    [[nodiscard]] bool hasMinimizeActionOverride() const;
     QSize minimumSizeHint() const override;
 
 signals:
     void minimizeRequested(QMdiSubWindow* subWin);
+    /** @brief Emitted when this shell's Minimize-slot button is clicked while an override is set. */
+    void minimizeOverrideTriggered();
     void contentAttachmentChanged(bool attached);
     void frameCornerRadiusChanged(int radius);
 

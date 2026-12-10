@@ -29,6 +29,8 @@ ThemedMdiContainer::ThemedMdiContainer(QMdiSubWindow* subWin, QWidget* content, 
     layout->setSpacing(0);
 
     _titleBar = new ThemedMdiTitleBar(subWin, menuBar, this);
+    connect(_titleBar, &ThemedMdiTitleBar::minimizeOverrideTriggered,
+            this, &ThemedMdiContainer::minimizeOverrideTriggered);
     layout->addWidget(_titleBar);
     
     layout->addWidget(_content);
@@ -58,6 +60,25 @@ ThemedMdiContainer::ThemedMdiContainer(QMdiSubWindow* subWin, QWidget* content, 
     if (_subWin) {
         updateSubWindowMinimumSize();
     }
+}
+
+void ThemedMdiContainer::setMinimizeActionOverride(const QString& label)
+{
+    if (_titleBar) {
+        _titleBar->setMinimizeActionOverride(label);
+    }
+}
+
+void ThemedMdiContainer::clearMinimizeActionOverride()
+{
+    if (_titleBar) {
+        _titleBar->clearMinimizeActionOverride();
+    }
+}
+
+bool ThemedMdiContainer::hasMinimizeActionOverride() const
+{
+    return _titleBar && _titleBar->hasMinimizeActionOverride();
 }
 
 QWidget* ThemedMdiContainer::content() const noexcept
