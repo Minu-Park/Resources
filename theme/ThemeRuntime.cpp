@@ -534,8 +534,81 @@ void ThemedTreeWidget::drawRow(QPainter* painter,
     }
 }
 
+/** @brief Recolors an existing branch asset so its shape and geometry stay native. */
+static QPixmap tintedBranchPixmap(const QPixmap& source, const QColor& color)
+{
+    if (source.isNull()) return source;
+    QImage image = source.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    QPainter tint(&image);
+    tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
+    tint.fillRect(image.rect(), color);
+    tint.end();
+    QPixmap result = QPixmap::fromImage(image);
+    result.setDevicePixelRatio(source.devicePixelRatio());
+    return result;
+}
+
 void ThemedTreeWidget::drawBranches(QPainter* painter, const QRect& rect, const QModelIndex& index) const
 {
+    if (property("menuItemInkBranchMarker").toBool()
+        && selectionBehavior() == QAbstractItemView::SelectRows) {
+        if (!painter || !index.isValid()) return;
+        const bool selected = selectionModel() && selectionModel()->isSelected(index);
+        const bool hasChildren = model()->hasChildren(index)
+            && !(model()->flags(index) & Qt::ItemNeverHasChildren);
+        const int width = qMin(indentation(), rect.width());
+        if (width <= 0) return;
+        const QRect slot = isRightToLeft()
+            ? QRect(rect.left(), rect.top(), width, rect.height())
+            : QRect(rect.right() - width + 1, rect.top(), width, rect.height());
+        if (hasChildren) {
+            const QSize iconSize(16, 16);
+            QRect target(QPoint(0, 0), iconSize);
+            target.moveCenter(slot.center());
+            const QIcon icon(isExpanded(index)
+                ? QStringLiteral(":/Resources/icon/drop-down-arrow-48.png")
+                : QStringLiteral(":/Resources/icon/forward-48.png"));
+            QPixmap pixmap = icon.pixmap(iconSize, devicePixelRatioF());
+            if (selected)
+                pixmap = tintedBranchPixmap(pixmap,
+                    Resources::ResourcesTheme::instance().themePalette()
+                        .value(QStringLiteral("selectionAccent")));
+            if (isRightToLeft() && !isExpanded(index)) {
+                QImage mirrored = pixmap.toImage().mirrored(true, false);
+                pixmap = QPixmap::fromImage(mirrored);
+                pixmap.setDevicePixelRatio(devicePixelRatioF());
+            }
+            painter->drawPixmap(target.topLeft(), pixmap);
+        } else if (selected) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(Resources::ResourcesTheme::instance().themePalette()
+                                  .value(QStringLiteral("selectionAccent")));
+            const qreal diameter = 4;
+            // Row-center markers sit slightly high relative to the visible glyphs.
+            qreal markerY = slot.center().y() + 1.0;
+            // Multi-line item widgets align to the primary title, not the
+            // midpoint between the title and its supporting status line.
+            if (const auto* item = indexWidget(index)) {
+                for (const auto* title : item->findChildren<QLabel*>()) {
+                    if (title->property("itemRole") != QStringLiteral("title") || !title->isVisible())
+                        continue;
+                    const QRect labelRect = title->contentsRect();
+                    const int localY = labelRect.top() + qMin(labelRect.height(), title->fontMetrics().height()) / 2;
+                    const int titleY = title->mapTo(viewport(), QPoint(0, localY)).y();
+                    if (slot.contains(slot.center().x(), titleY) && !labelRect.isEmpty())
+                        markerY = titleY;
+                    break;
+                }
+            }
+            painter->drawEllipse(QRectF(slot.center().x() - diameter / 2.0,
+                                        markerY - diameter / 2.0,
+                                        diameter, diameter));
+            painter->restore();
+        }
+        return;
+    }
     if (property("interactionMode").toString() != QLatin1String("row")) {
         QTreeWidget::drawBranches(painter, rect, index);
         return;
@@ -2396,6 +2469,7 @@ private:
                 {"page", {content, content, content, content}, content},
                 {"compact-panel", {row, row, row, row}, compact},
                 {"card", {compactInset, cardY, compactInset, cardY}, compact},
+                {"item-card", {1, cardY, 1, cardY}, tight},
                 {"bottom-panel", {content, 0, content, content}, row},
                 {"tabbed-panel", {content, row, content, content}, row},
                 {"search", {searchX, 0, searchX, 0}, compact},

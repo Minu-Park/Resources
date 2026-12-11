@@ -252,6 +252,12 @@ class ResourcesItemViewTests : public QObject
         // Selection keeps accented ink; hover is neutral semibold with no accent pixels.
         QVERIFY2(accentCount(selected) > 10, "Selected identity");
         QCOMPARE(accentCount(hovered), 0);
+        // Ordinary MenuInk does not paint a branch marker.
+        const QRect selectedRow = tree.visualItemRect(selected);
+        for (int y = qRound(selectedRow.top() * image.devicePixelRatio());
+             y < qRound(selectedRow.bottom() * image.devicePixelRatio()); ++y)
+            for (int x = 0; x < qCeil(2 * image.devicePixelRatio()); ++x)
+                QVERIFY(image.pixelColor(x, y) != colors.value("selectionAccent"));
         movePointer(tree.viewport(), QPoint(tree.viewport()->width() - 8, tree.viewport()->height() - 8));
         QVERIFY(!tree.viewport()->grab().isNull());
         const QImage originalIcon = icon->pixmap().toImage();
@@ -410,6 +416,274 @@ class ResourcesItemViewTests : public QObject
         tree.viewport()->repaint();
         QCOMPARE(accentCount(emphasized), atRest);
         QVERIFY2(accentCount(emphasized) > 10, "emphasized identity keeps accent ink under hover");
+    }
+    void menuInkBranchMarkerSelectionAndBranches_data()
+    {
+        QTest::addColumn<bool>("rtl");
+        QTest::newRow("ltr") << false;
+        QTest::newRow("rtl") << true;
+    }
+    void menuInkBranchMarkerSelectionAndBranches()
+    {
+        QFETCH(bool, rtl);
+        const auto original = Resources::themePalette();
+        const auto restore = qScopeGuard([&] { Resources::setThemePalette(original); });
+        const QColor focus("#1f9d55");
+        QVERIFY(Resources::setThemePalette({{"focusBorder", focus}}));
+        ThemedTreeWidget tree;
+        tree.setInteractionMode(ThemedTreeWidget::InteractionMode::Row);
+        Resources::setItemSelectionAppearance(
+            &tree, Resources::ItemSelectionAppearance::MenuInkWithBranchMarker);
+        tree.setLayoutDirection(rtl ? Qt::RightToLeft : Qt::LeftToRight);
+        tree.setHeaderLabels({"Target", "Value"});
+        tree.header()->resizeSection(0, 220);
+        tree.setRootIsDecorated(true);
+        auto* parent = new QTreeWidgetItem(&tree, {"GigE Vision Interface", {}});
+        auto* live = new QTreeWidgetItem(parent, {"ace 2 Pro 22001234", {}});
+        auto* selected = new QTreeWidgetItem(parent, {"ace 2 Pro 22001235", {}});
+        auto* failed = new QTreeWidgetItem(parent, {"boost 22001236", {}});
+        const auto colors = Resources::themePalette();
+        failed->setForeground(0, QBrush(colors.value(QStringLiteral("errorText"))));
+        tree.expandAll();
+        tree.resize(420, 240);
+        tree.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&tree));
+        const QColor accent = colors.value(QStringLiteral("selectionAccent"));
+        const auto grab = [&] {
+            tree.viewport()->repaint();
+            return tree.viewport()->grab().toImage();
+        };
+        const auto slotFor = [&](QTreeWidgetItem* item) {
+            const QRect row = tree.visualItemRect(item);
+            const int width = tree.indentation();
+            return rtl ? QRect(row.right() + 1, row.top(), width, row.height())
+                       : QRect(row.left() - width, row.top(), width, row.height());
+        };
+        const auto pixelRect = [&](const QRect& logical) {
+            const qreal dpr = tree.devicePixelRatioF();
+            return QRect(qFloor(logical.left() * dpr), qFloor(logical.top() * dpr),
+                         qCeil(logical.width() * dpr), qCeil(logical.height() * dpr));
+        };
+        const auto count = [&](const QImage& image, const QRect& logical, const QColor& color) {
+            const QRect area = pixelRect(logical).intersected(image.rect());
+            int pixels = 0;
+            for (int y = area.top(); y < area.bottom(); ++y)
+                for (int x = area.left(); x < area.right(); ++x)
+                    if (image.pixelColor(x, y) == color) ++pixels;
+            return pixels;
+        };
+        const auto contentFor = [&](const QRect& row, const QRect& slot) {
+            return rtl ? QRect(row.left(), row.top(), slot.left() - row.left(), row.height())
+                       : QRect(slot.right() + 1, row.top(), row.right() - slot.right(), row.height());
+        };
+        const auto hasFocusInk = [&](const QImage& image, const QRect& row) {
+            const QRect area = pixelRect(row).intersected(image.rect());
+            for (int y = area.top(); y < area.bottom(); ++y)
+                for (int x = area.left(); x < area.right(); ++x) {
+                    const QColor pixel = image.pixelColor(x, y);
+                    if (pixel.green() > pixel.red() + 8 && pixel.green() > pixel.blue() + 8)
+                        return true;
+                }
+            return false;
+        };
+
+        const QSize idleGeometry = tree.visualItemRect(selected).size();
+        tree.setCurrentItem(selected);
+        tree.selectionModel()->select(tree.indexFromItem(selected, 0),
+            QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        QApplication::processEvents();
+        const QImage leafImage = grab();
+        const QRect leafSlot = slotFor(selected);
+        const QRect parentSlot = slotFor(parent);
+        QVERIFY2(count(leafImage, leafSlot, accent) > 0,
+                 "selected leaf paints one accent dot in its own expander slot");
+        QCOMPARE(count(leafImage, parentSlot, accent), 0);
+        QVERIFY2(count(leafImage, contentFor(tree.visualItemRect(selected), leafSlot), accent) > 5,
+                 "selected label is accent");
+        QVERIFY2(count(leafImage, tree.visualItemRect(failed), colors.value("errorText")) > 5,
+                 "unselected error ink stays visible");
+        QCOMPARE(tree.visualItemRect(selected).size(), idleGeometry);
+        QVERIFY2(!hasFocusInk(leafImage, tree.visualItemRect(selected)),
+                 "the selection appearance adds no focus ring");
+        // No viewport-edge stripe: the branch slot starts after the leading indentation.
+        for (int y = tree.visualItemRect(selected).top() + 1;
+             y < tree.visualItemRect(selected).bottom(); ++y)
+            for (int x = 0; x < qCeil(2 * tree.devicePixelRatioF()); ++x)
+                QVERIFY2(leafImage.pixelColor(x, qRound(y * tree.devicePixelRatioF())) != accent,
+                         "selection paints no leading stripe");
+
+        // Selecting the parent tints only its arrow; the leaf dot disappears.
+        tree.setCurrentItem(parent);
+        tree.selectionModel()->select(tree.indexFromItem(parent, 0),
+            QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        QApplication::processEvents();
+        const QImage parentImage = grab();
+        QVERIFY2(count(parentImage, slotFor(parent), accent) > 10,
+                 "selected parent keeps its arrow shape with accent ink");
+        QCOMPARE(count(parentImage, leafSlot, accent), 0);
+        QVERIFY(parent->isExpanded());
+
+        // The native branch slot still toggles expansion by mouse.
+        const QRect parentRow = tree.visualItemRect(parent);
+        const QPoint arrow = rtl
+            ? QPoint(parentRow.right() + tree.indentation() / 2, parentRow.center().y())
+            : QPoint(parentRow.left() - tree.indentation() / 2, parentRow.center().y());
+        QTest::mouseClick(tree.viewport(), Qt::LeftButton, {}, arrow);
+        QApplication::processEvents();
+        QVERIFY2(!parent->isExpanded(), "branch click still collapses the selected parent");
+        QTest::mouseClick(tree.viewport(), Qt::LeftButton, {}, arrow);
+        QApplication::processEvents();
+        QVERIFY2(parent->isExpanded(), "branch click still expands the selected parent");
+
+        // The chosen marker follows selection and survives focus loss.
+        const int focusedMark = count(grab(), slotFor(parent), accent);
+        tree.clearFocus();
+        QApplication::processEvents();
+        QVERIFY2(count(grab(), slotFor(parent), accent) == focusedMark,
+                 "selection marker remains on focus loss");
+    }
+    void menuInkBranchMarkerNeutralDefaultAndInputModality()
+    {
+        ThemedTreeWidget tree;
+        tree.setInteractionMode(ThemedTreeWidget::InteractionMode::Row);
+        Resources::setItemSelectionAppearance(
+            &tree, Resources::ItemSelectionAppearance::MenuInkWithBranchMarker);
+        struct CaptureDelegate : QStyledItemDelegate {
+            using QStyledItemDelegate::QStyledItemDelegate;
+            mutable QHash<QString, QStyleOptionViewItem> options;
+            void paint(QPainter* painter, const QStyleOptionViewItem& option,
+                       const QModelIndex& index) const override {
+                options.insert(index.data().toString(), option);
+                QStyledItemDelegate::paint(painter, option, index);
+            }
+        };
+        auto* source = new CaptureDelegate(&tree);
+        tree.setItemDelegate(source);
+        tree.setHeaderLabels({"Target", "Value"});
+        tree.setRootIsDecorated(false);
+        const auto colors = Resources::themePalette();
+        auto* selected = new QTreeWidgetItem(&tree, {"Selected identity", "Selected value"});
+        auto* current = new QTreeWidgetItem(&tree, {"Keyboard current", "Current value"});
+        auto* hovered = new QTreeWidgetItem(&tree, {"Hovered identity", "Hovered value"});
+        auto* connected = new QTreeWidgetItem(&tree, {"Connected identity", "Connected value"});
+        connected->setData(0, Resources::EmphasizedItemInkRole, true);
+        connected->setData(1, Resources::EmphasizedItemInkRole, true);
+        auto* errored = new QTreeWidgetItem(&tree, {"Errored identity", "Errored value"});
+        errored->setForeground(0, QBrush(colors.value("errorText")));
+        errored->setForeground(1, QBrush(colors.value("errorText")));
+        tree.resize(520, 240);
+        tree.show();
+        tree.activateWindow();
+        QVERIFY(QTest::qWaitForWindowExposed(&tree));
+        QVERIFY(QTest::qWaitForWindowActive(&tree));
+        tree.setCurrentItem(selected);
+        QVERIFY(selected->isSelected());
+        tree.setCurrentIndex(tree.indexFromItem(current, 0));
+        QKeyEvent key(QEvent::KeyPress, Qt::Key_Shift, Qt::NoModifier);
+        QApplication::sendEvent(&tree, &key);
+        source->options.clear();
+        QVERIFY(!tree.viewport()->grab().isNull());
+        const auto option = [&](const QString& text) { return source->options.value(text); };
+        QVERIFY(source->options.contains("Selected value"));
+        QVERIFY(source->options.contains("Current value"));
+        QVERIFY(source->options.contains("Connected value"));
+        QVERIFY(source->options.contains("Errored value"));
+        // Selected is bold accent; keyboard-current is regular accent.
+        QCOMPARE(option("Selected value").font.weight(), int(QFont::Bold));
+        QCOMPARE(option("Selected value").palette.color(QPalette::Text), colors.value("selectionAccent"));
+        QCOMPARE(option("Current value").font.weight(), int(QFont::Normal));
+        QCOMPARE(option("Current value").palette.color(QPalette::Text), colors.value("selectionAccent"));
+        // Default connected identity is neutral regular; status ink remains for the error row.
+        QCOMPARE(option("Connected value").font.weight(), int(QFont::Normal));
+        QCOMPARE(option("Connected value").palette.color(QPalette::Text), colors.value("text"));
+        QCOMPARE(option("Errored value").font.weight(), int(QFont::Normal));
+        QCOMPARE(option("Errored value").palette.color(QPalette::Text), colors.value("errorText"));
+
+        // Pointer input drops the keyboard-current ink and accents only the genuine hover.
+        movePointer(tree.viewport(), tree.visualItemRect(hovered).center());
+        source->options.clear();
+        QVERIFY(!tree.viewport()->grab().isNull());
+        QCOMPARE(option("Hovered value").font.weight(), int(QFont::Normal));
+        QCOMPARE(option("Hovered value").palette.color(QPalette::Text), colors.value("selectionAccent"));
+        QCOMPARE(option("Current value").palette.color(QPalette::Text), colors.value("text"));
+        // Selection wins over hover.
+        QCOMPARE(option("Selected value").font.weight(), int(QFont::Bold));
+        QCOMPARE(option("Selected value").palette.color(QPalette::Text), colors.value("selectionAccent"));
+    }
+    void menuInkBranchMarkerRequiresRowSelectionTree()
+    {
+        ThemedTreeWidget tree;
+        tree.setInteractionMode(ThemedTreeWidget::InteractionMode::Cell);
+        Resources::setItemSelectionAppearance(
+            &tree, Resources::ItemSelectionAppearance::MenuInkWithBranchMarker);
+        tree.setHeaderHidden(true);
+        tree.setRootIsDecorated(false);
+        auto* item = new QTreeWidgetItem(&tree, {"Cell selection"});
+        tree.resize(320, 160);
+        tree.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&tree));
+        QCOMPARE(tree.selectionBehavior(), QAbstractItemView::SelectItems);
+        tree.setCurrentItem(item);
+        QVERIFY(item->isSelected());
+        tree.viewport()->repaint();
+        const QImage image = tree.viewport()->grab().toImage();
+        const QColor accent = Resources::themePalette().value(QStringLiteral("selectionAccent"));
+        const QRect row = tree.visualItemRect(item);
+        for (int y = row.top() + 1; y < row.bottom(); ++y)
+            for (int x = 0; x < tree.indentation(); ++x)
+                QVERIFY2(image.pixelColor(qRound(x * image.devicePixelRatio()),
+                                          qRound(y * image.devicePixelRatio())) != accent,
+                         "Cell selection falls back to MenuInk without branch markers.");
+    }
+    void menuInkBranchMarkerFollowsScrollAndTheme()
+    {
+        const auto original = Resources::themePalette();
+        const auto restore = qScopeGuard([&] { Resources::setThemePalette(original); });
+        const QColor accent("#2255cc");
+        QVERIFY(Resources::setThemePalette({{"selectionAccent", accent}}));
+        ThemedTreeWidget tree;
+        tree.setInteractionMode(ThemedTreeWidget::InteractionMode::Row);
+        Resources::setItemSelectionAppearance(
+            &tree, Resources::ItemSelectionAppearance::MenuInkWithBranchMarker);
+        tree.setRootIsDecorated(true);
+        QTreeWidgetItem* last = nullptr;
+        for (int row = 0; row < 40; ++row) {
+            auto* parent = new QTreeWidgetItem(&tree, {QStringLiteral("Parent %1").arg(row)});
+            last = new QTreeWidgetItem(parent, {QStringLiteral("Leaf %1").arg(row)});
+        }
+        tree.resize(320, 180);
+        tree.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&tree));
+        tree.setCurrentItem(last);
+        QVERIFY(last->isSelected());
+        const auto markerCount = [&](const QColor& color) {
+            const QImage image = tree.viewport()->grab().toImage();
+            const QRect row = tree.visualItemRect(last);
+            const int width = tree.indentation();
+            const QRect logical(row.left() - width, row.top(), width, row.height());
+            const qreal dpr = image.devicePixelRatio();
+            const QRect area = QRect(qFloor(logical.left() * dpr), qFloor(logical.top() * dpr),
+                                     qCeil(logical.width() * dpr), qCeil(logical.height() * dpr))
+                                   .intersected(image.rect());
+            int pixels = 0;
+            for (int y = area.top(); y < area.bottom(); ++y)
+                for (int x = area.left(); x < area.right(); ++x)
+                    if (image.pixelColor(x, y) == color) ++pixels;
+            return pixels;
+        };
+        tree.scrollToTop();
+        QApplication::processEvents();
+        tree.viewport()->repaint();
+        QCOMPARE(markerCount(accent), 0);
+        tree.scrollToBottom();
+        QApplication::processEvents();
+        tree.viewport()->repaint();
+        QVERIFY(markerCount(accent) > 0);
+        const QColor next("#cc5522");
+        QVERIFY(Resources::setThemePalette({{"selectionAccent", next}}));
+        tree.viewport()->repaint();
+        QCOMPARE(markerCount(accent), 0);
+        QVERIFY(markerCount(next) > 0);
     }
     void menuInkPlainDelegateEmphasizesNeutralHover()
     {

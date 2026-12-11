@@ -455,6 +455,7 @@ QWidget#ResourcesItemSelectionSurface {
     qproperty-focusColor: @FOCUSBORDER@;
     qproperty-accentColor: @SELECTIONACCENT@;
     qproperty-emphasisWeight: @WEIGHT_EMPHASIS@;
+    qproperty-selectedWeight: @WEIGHT_WIDGET_BOLD@;
 }
 
 QTableView QLabel { background: transparent;
@@ -1521,6 +1522,15 @@ QWidget[itemInkState="active"] QLabel[itemRole="title"] {
     color: @SELECTIONACCENT@;
     font-weight: @WEIGHT_EMPHASIS@;
 }
+QWidget[itemInkState="branchHover"] QLabel[itemRole="title"] {
+    color: @SELECTIONACCENT@;
+    font-weight: normal;
+}
+QWidget[itemInkState="branchActive"] QLabel[itemRole="title"] {
+    color: @SELECTIONACCENT@;
+    font-weight: bold;
+}
+
 
 /* Opt-in resize grip, hidden at rest and revealed only on hover or drag.
  * Keep the hover rules for both the splitter subcontrol

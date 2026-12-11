@@ -20,13 +20,28 @@ inline constexpr int EmphasizedItemInkRole = Qt::UserRole + 513;
 /** @brief Controls emphasis independently of row/cell selection behavior.
  * HoverBold changes only the hovered text weight and omits hover and selection fills.
  * MenuInk uses no fill: neutral semibold hover and accented semibold selection.
- * Row selection shares emphasis across all cells; cell selection emphasizes only
- * first-column identities. QMenu keeps its own accented hover. Value columns
- * retain source-delegate painting and editing. Index widgets expose title/icon labels through
- * itemRole, and icon labels retain itemIcon (QIcon) and itemIconSize (QSize)
- * properties. Resources derives their interaction state.
+ * MenuInkWithBranchMarker is opt-in for row-selection `ThemedTreeWidget` consumers.
+ * Default identity text is neutral unless the source supplies status ink. An unselected
+ * row under the pointer or the keyboard-current row uses regular accent ink; the selected
+ * row uses bold accent ink. A selected parent keeps its native arrow shape and tints only
+ * its arrow, while a selected leaf paints a small accent dot in its own expander slot.
+ * There is no fill, row border, viewport stripe or extra focus ring. Row selection shares
+ * emphasis across all cells; cell selection emphasizes only first-column identities.
+ * QMenu keeps its own accented hover. Value columns retain source-delegate painting
+ * and editing. Index widgets expose title/icon labels through itemRole, and icon
+ * labels retain itemIcon (QIcon) and itemIconSize (QSize) properties. Resources
+ * derives their interaction state.
+ *
+ * The branch-marker role applies only to `ThemedTreeWidget` views that select whole
+ * rows; other views and cell selection keep ordinary MenuInk.
  */
-enum class ItemSelectionAppearance { JoinedOnly, CurrentCell, MenuInk, HoverBold };
+enum class ItemSelectionAppearance {
+    JoinedOnly,
+    CurrentCell,
+    MenuInk,
+    HoverBold,
+    MenuInkWithBranchMarker
+};
 /** @brief Applies the HoverBold weight without changing the base font's size or family. */
 QFont itemHoverBoldFont(QFont base);
 /** @brief Chooses joined fills or fill-free menu ink; selection and editor behavior stay unchanged. */

@@ -1,4 +1,5 @@
 #include "ItemViewTheme.h"
+#include "Chrome/ThemedTreeWidget.h"
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QCalendarWidget>
@@ -30,6 +31,7 @@ class ResourcesItemSelectionSurface final : public QWidget
     Q_PROPERTY(QColor focusColor MEMBER focusColor)
     Q_PROPERTY(QColor accentColor MEMBER accentColor)
     Q_PROPERTY(int emphasisWeight MEMBER emphasisWeight)
+    Q_PROPERTY(int selectedWeight MEMBER selectedWeight)
   public:
     explicit ResourcesItemSelectionSurface(QWidget *parent) : QWidget(parent)
     {
@@ -42,12 +44,22 @@ class ResourcesItemSelectionSurface final : public QWidget
     QColor focusColor;
     QColor accentColor;
     int emphasisWeight = QFont::DemiBold;
+    int selectedWeight = QFont::Bold;
 };
 
 namespace
 {
 /** @brief MenuInk identity ink; QMenu keeps its own accented hover path. */
 enum class MenuInkState { Normal, Hover, Active };
+
+/** @brief Restricts the branch-marker role to the compatible row-selection tree. */
+bool usesBranchMarker(const QAbstractItemView* view)
+{
+    return view
+        && view->property("menuItemInkBranchMarker").toBool()
+        && view->selectionBehavior() == QAbstractItemView::SelectRows
+        && dynamic_cast<const ThemedTreeWidget*>(view) != nullptr;
+}
 
 /** @brief Uses the same neutral-glyph recoloring as QMenu, retaining multicolor artwork. */
 QIcon menuInkIcon(const QIcon& source, const QSize& size, qreal dpr, QStyle* style, bool accented)
@@ -62,13 +74,15 @@ QIcon menuInkIcon(const QIcon& source, const QSize& size, qreal dpr, QStyle* sty
 }
 
 /** @brief Projects shared row ink onto explicitly marked title/icon labels in index widgets. */
-void syncMenuItemWidget(QWidget* widget, MenuInkState ink, const QColor& accent)
+void syncMenuItemWidget(QWidget* widget, MenuInkState ink, const QColor& accent, bool branchMarker)
 {
     if (!widget) return;
-    const QString state = ink == MenuInkState::Active ? QStringLiteral("active")
-                        : ink == MenuInkState::Hover ? QStringLiteral("hover")
+    const QString state = ink == MenuInkState::Active
+        ? (branchMarker ? QStringLiteral("branchActive") : QStringLiteral("active"))
+        : ink == MenuInkState::Hover
+            ? (branchMarker ? QStringLiteral("branchHover") : QStringLiteral("hover"))
                                                      : QStringLiteral("normal");
-    const bool accented = ink == MenuInkState::Active;
+    const bool accented = ink == MenuInkState::Active || (branchMarker && ink == MenuInkState::Hover);
     const bool changed = widget->property("itemInkState") != state;
     if (changed) widget->setProperty("itemInkState", state);
     for (auto* label : widget->findChildren<QLabel*>()) {
@@ -80,7 +94,7 @@ void syncMenuItemWidget(QWidget* widget, MenuInkState ink, const QColor& accent)
             const QIcon source = qvariant_cast<QIcon>(label->property("itemIcon"));
             const QSize size = label->property("itemIconSize").toSize();
             const QString key = QStringLiteral("%1:%2:%3:%4:%5x%6")
-                .arg(source.cacheKey()).arg(accent.rgba()).arg(int(ink)).arg(label->devicePixelRatioF())
+                .arg(source.cacheKey()).arg(accent.rgba()).arg(state).arg(label->devicePixelRatioF())
                 .arg(size.width()).arg(size.height());
             if (label->property("_resourcesMenuIcon") != key) {
                 label->setPixmap(menuInkIcon(source, size, label->devicePixelRatioF(), label->style(), accented)
@@ -103,6 +117,7 @@ class ItemSurfaceDelegate final : public QStyledItemDelegate
         observeSelection();
         view_->viewport()->setAttribute(Qt::WA_Hover);
         view_->viewport()->installEventFilter(this);
+        view_->installEventFilter(this);
         connect(source, &QAbstractItemDelegate::commitData, this, &QAbstractItemDelegate::commitData);
         connect(source, &QAbstractItemDelegate::closeEditor, this,
                 [this](QWidget *editor, QAbstractItemDelegate::EndEditHint hint)
@@ -153,29 +168,52 @@ class ItemSurfaceDelegate final : public QStyledItemDelegate
         if (view_->property("menuItemInk").toBool()) {
             QStyleOptionViewItem contents(option);
             initStyleOption(&contents, index);
+            const bool branchMarker = usesBranchMarker(view_);
             const bool enabled = option.state & QStyle::State_Enabled;
-            // Selection keeps accented ink; hover is neutral semibold. QMenu stays accented on hover.
-            // Preserve selected ink while the view is disabled during a pending request.
-            // A consumer-marked identity (connected or otherwise current) outranks hover so it
-            // never loses its accent under the pointer.
+            const bool currentRow = view_->currentIndex().isValid()
+                && index.row() == view_->currentIndex().row()
+                && index.parent() == view_->currentIndex().parent();
+            // The opt-in tree separates input modalities so a keyboard move never leaves a
+            // second pointer hover glowing, and pointer movement drops the keyboard-current ink.
+            const bool keyboardCurrent = branchMarker && keyboardInput_ && view_->hasFocus() && currentRow;
+            const bool pointerHover = branchMarker ? hovered && !keyboardInput_ : hovered;
+            const bool activeUnselected = branchMarker && enabled && !selected
+                && (pointerHover || keyboardCurrent);
             const bool emphasizedItem = index.data(Resources::EmphasizedItemInkRole).toBool();
-            const MenuInkState ink = selected ? MenuInkState::Active
-                                   : emphasizedItem ? MenuInkState::Active
-                                   : !enabled ? MenuInkState::Normal
-                                   : hovered ? MenuInkState::Hover
-                                             : MenuInkState::Normal;
+            MenuInkState ink = selected ? MenuInkState::Active
+                             : emphasizedItem ? MenuInkState::Active
+                             : !enabled ? MenuInkState::Normal
+                             : hovered ? MenuInkState::Hover
+                                       : MenuInkState::Normal;
+            if (branchMarker)
+                ink = selected ? MenuInkState::Active
+                    : activeUnselected ? MenuInkState::Hover
+                                       : MenuInkState::Normal;
             contents.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver | QStyle::State_HasFocus);
             contents.features &= ~QStyleOptionViewItem::Alternate;
             contents.backgroundBrush = Qt::NoBrush;
             // Row selection shares emphasis across cells; source value delegates keep their contracts.
             if ((rowMode || index.column() == 0) && ink != MenuInkState::Normal) {
-                contents.font.setWeight(QFont::Weight(surface_->emphasisWeight));
-                contents.fontMetrics = QFontMetrics(contents.font);
-                if (ink == MenuInkState::Active) {
+                if (branchMarker) {
+                    // Selected text is bold; hover and keyboard-current text stay regular.
+                    contents.font.setWeight(selected
+                                                ? QFont::Weight(surface_->selectedWeight)
+                                                : QFont::Normal);
+                    contents.fontMetrics = QFontMetrics(contents.font);
                     contents.palette.setColor(QPalette::Text, surface_->accentColor);
                     contents.palette.setColor(QPalette::HighlightedText, surface_->accentColor);
                     contents.icon = menuInkIcon(contents.icon, contents.decorationSize,
                                                  view_->devicePixelRatioF(), view_->style(), true);
+                } else {
+                    // Selected identity is bold; a connected but unselected identity stays semibold.
+                    contents.font.setWeight(QFont::Weight(surface_->emphasisWeight));
+                    contents.fontMetrics = QFontMetrics(contents.font);
+                    if (ink == MenuInkState::Active) {
+                        contents.palette.setColor(QPalette::Text, surface_->accentColor);
+                        contents.palette.setColor(QPalette::HighlightedText, surface_->accentColor);
+                        contents.icon = menuInkIcon(contents.icon, contents.decorationSize,
+                                                     view_->devicePixelRatioF(), view_->style(), true);
+                    }
                 }
             }
             QWidget* identity = view_->indexWidget(index);
@@ -183,9 +221,21 @@ class ItemSurfaceDelegate final : public QStyledItemDelegate
                 observeIdentityWidget(identity);
                 for (auto* child : identity->findChildren<QWidget*>()) observeIdentityWidget(child);
             }
-            syncMenuItemWidget(identity, ink, surface_->accentColor);
+            syncMenuItemWidget(identity, ink, surface_->accentColor, branchMarker);
             // Identity painting is MenuInk-owned; value delegates and editors stay consumer-owned.
             if (index.column() == 0) {
+                // Compact plain labels without moving the branch marker or changing
+                // the branch hit area, editor geometry, or the other columns.
+                if (branchMarker && view_->property("compactBranchLabel").toBool()
+                    && !index.model()->hasChildren(index)
+                    && contents.icon.isNull() && !contents.features.testFlag(QStyleOptionViewItem::HasCheckIndicator)
+                    && !identity) {
+                    constexpr int pullTowardMarker = 10;
+                    if (contents.direction == Qt::RightToLeft)
+                        contents.rect.adjust(0, 0, pullTowardMarker, 0);
+                    else
+                        contents.rect.adjust(-pullTowardMarker, 0, 0, 0);
+                }
                 painter->save();
                 painter->setFont(contents.font);
                 view_->style()->drawControl(QStyle::CE_ItemViewItem, &contents, painter, view_);
@@ -305,7 +355,10 @@ class ItemSurfaceDelegate final : public QStyledItemDelegate
             initStyleOption(&contents, index);
             if (!contents.text.isEmpty()) {
                 QFont emphasis(contents.font);
-                emphasis.setWeight(QFont::Weight(surface_->emphasisWeight));
+                if (usesBranchMarker(view_))
+                    emphasis.setWeight(QFont::Weight(surface_->selectedWeight));
+                else
+                    emphasis.setWeight(QFont::Weight(surface_->emphasisWeight));
                 hint.rwidth() += qMax(0, qCeil(QFontMetricsF(emphasis).horizontalAdvance(contents.text))
                                           - QFontMetrics(contents.font).horizontalAdvance(contents.text));
             }
@@ -365,6 +418,22 @@ class ItemSurfaceDelegate final : public QStyledItemDelegate
   protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
+        if (watched == view_ || watched == view_->viewport())
+        {
+            const auto type = event->type();
+            bool nextKeyboard = keyboardInput_;
+            if (watched == view_ && type == QEvent::KeyPress)
+                nextKeyboard = true;
+            else if (type == QEvent::MouseMove || type == QEvent::MouseButtonPress ||
+                     type == QEvent::HoverMove || type == QEvent::HoverEnter ||
+                     type == QEvent::Enter || type == QEvent::Wheel)
+                nextKeyboard = false;
+            if (nextKeyboard != keyboardInput_)
+            {
+                keyboardInput_ = nextKeyboard;
+                view_->viewport()->update();
+            }
+        }
         if (identityWidgets_.contains(qobject_cast<QWidget*>(watched)) &&
             (event->type() == QEvent::Enter || event->type() == QEvent::Leave))
             view_->viewport()->update();
@@ -416,6 +485,7 @@ class ItemSurfaceDelegate final : public QStyledItemDelegate
     mutable QMetaObject::Connection currentConnection_;
     mutable QSet<QWidget *> forwardedEditors_;
     mutable QSet<QWidget *> identityWidgets_;
+    mutable bool keyboardInput_ = false;
     QPersistentModelIndex hoveredRow_;
     QAbstractItemView *view_;
     QPointer<QAbstractItemDelegate> source_;
@@ -738,8 +808,12 @@ void Resources::setItemSelectionAppearance(QAbstractItemView *view, ItemSelectio
 {
     if (!view)
         return;
+    const bool menuInk = appearance == ItemSelectionAppearance::MenuInk
+                      || appearance == ItemSelectionAppearance::MenuInkWithBranchMarker;
     view->setProperty("joinedSelectionOnly", appearance == ItemSelectionAppearance::JoinedOnly);
-    view->setProperty("menuItemInk", appearance == ItemSelectionAppearance::MenuInk);
+    view->setProperty("menuItemInk", menuInk);
+    view->setProperty("menuItemInkBranchMarker",
+                      appearance == ItemSelectionAppearance::MenuInkWithBranchMarker);
     view->setProperty("itemHoverBold", appearance == ItemSelectionAppearance::HoverBold);
     view->viewport()->update();
 }
