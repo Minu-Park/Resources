@@ -1203,6 +1203,67 @@ private slots:
         QVERIFY(outline(glyph) != colors.value("hoverBorder"));
     }
 
+    // #843: GE source-tab Detach/Close buttons carry the glyphStateTint=false
+    // opt-out with the same maximize/close artwork as the window chrome, so a
+    // hovered tab button paints exactly the title-bar ink (supplied monochrome
+    // artwork), never the generic hoverBorder glyph tint.
+    void sourceTabButtonsKeepTitleBarInk()
+    {
+        QMdiSubWindow window;
+        ThemedMdiTitleBar title(&window, nullptr);
+        title.show();
+
+        QIcon tabIcon;
+        tabIcon.addFile(QStringLiteral(":/Resources/icon/close-window-outline-48.png"),
+                        QSize(), QIcon::Normal, QIcon::Off);
+        tabIcon.addFile(QStringLiteral(":/Resources/icon/close-window-rounded-48.png"),
+                        QSize(), QIcon::Active, QIcon::Off);
+        QWidget root;
+        QVBoxLayout layout(&root);
+        QToolButton tabButton;
+        tabButton.setObjectName(QStringLiteral("GraphicsSourceTabCloseButton"));
+        tabButton.setProperty("glyphStateTint", false);
+        tabButton.setIcon(tabIcon);
+        tabButton.setIconSize(QSize(16, 16));
+        tabButton.setFixedSize(20, 20);
+        tabButton.setAutoRaise(true);
+        tabButton.setFocusPolicy(Qt::NoFocus);
+        layout.addWidget(&tabButton);
+        root.show();
+        QApplication::processEvents();
+
+        auto* titleClose = title.findChild<QPushButton*>(QStringLiteral("TitleCloseButton"));
+        QVERIFY(titleClose != nullptr);
+        tabButton.setAttribute(Qt::WA_UnderMouse, true);
+        titleClose->setAttribute(Qt::WA_UnderMouse, true);
+        { QEvent enter(QEvent::Enter); QApplication::sendEvent(titleClose, &enter); }
+        tabButton.update();
+        QVERIFY(!tabButton.grab().isNull());
+        QApplication::processEvents();
+
+        const auto dominantOpaqueInk = [](const QPixmap& pixmap) {
+            const QImage image = pixmap.toImage().convertToFormat(QImage::Format_ARGB32);
+            QHash<QRgb, int> counts;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (qAlpha(image.pixel(x, y)) == 255)
+                        counts[image.pixel(x, y)]++;
+            QRgb best = 0;
+            int bestCount = -1;
+            for (auto it = counts.constBegin(); it != counts.constEnd(); ++it)
+                if (it.value() > bestCount) { bestCount = it.value(); best = it.key(); }
+            return QColor(best);
+        };
+        const QColor titleInk = dominantOpaqueInk(titleClose->icon().pixmap(QSize(16, 16), QIcon::Normal));
+        const QColor tabInk = dominantOpaqueInk(tabButton.icon().pixmap(QSize(16, 16), QIcon::Normal));
+        QVERIFY(titleInk.isValid() && tabInk.isValid());
+        QCOMPARE(tabInk, titleInk);
+        QVERIFY(tabInk.red() <= 60 && qAbs(tabInk.red() - tabInk.green()) <= 1
+                && qAbs(tabInk.green() - tabInk.blue()) <= 1);
+        QVERIFY(tabInk != Resources::themePalette().value(QStringLiteral("hoverBorder")));
+        QCOMPARE(tabButton.property("resourcesGlyphButton"), QVariant(false));
+    }
+
     // Checkable buttons with distinct Off/On artwork show their state and preview the other one.
     void stateTogglePreviewsTheOppositeArtwork()
     {
