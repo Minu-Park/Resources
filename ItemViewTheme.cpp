@@ -77,14 +77,20 @@ QIcon menuInkIcon(const QIcon& source, const QSize& size, qreal dpr, QStyle* sty
 void syncMenuItemWidget(QWidget* widget, MenuInkState ink, const QColor& accent, bool branchMarker)
 {
     if (!widget) return;
-    const QString state = ink == MenuInkState::Emphasized ? QStringLiteral("active")
-        : ink == MenuInkState::Active ? (branchMarker ? QStringLiteral("branchActive") : QStringLiteral("active"))
-        : ink == MenuInkState::Hover ? (branchMarker ? QStringLiteral("branchHover") : QStringLiteral("hover"))
-                                    : QStringLiteral("normal");
     const bool accented = ink == MenuInkState::Active || ink == MenuInkState::Emphasized
         || (branchMarker && ink == MenuInkState::Hover);
-    const bool changed = widget->property("itemInkState") != state;
-    if (changed) widget->setProperty("itemInkState", state);
+    const QString state = accented ? QStringLiteral("active")
+        : ink == MenuInkState::Hover ? QStringLiteral("hover") : QStringLiteral("normal");
+    // Reuse the established active-title color rule. Only type weight differs
+    // between selected, tracked, and resting emphasized branch-marker rows.
+    const QString weight = branchMarker && ink == MenuInkState::Active ? QStringLiteral("selected")
+        : branchMarker && ink == MenuInkState::Hover ? QStringLiteral("tracked") : QString();
+    const bool changed = widget->property("itemInkState") != state
+        || widget->property("itemInkWeight").toString() != weight;
+    if (changed) {
+        widget->setProperty("itemInkState", state);
+        widget->setProperty("itemInkWeight", weight);
+    }
     for (auto* label : widget->findChildren<QLabel*>()) {
         if (changed && label->property("itemRole") == QStringLiteral("title")) {
             label->style()->unpolish(label);

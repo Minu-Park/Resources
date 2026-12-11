@@ -637,6 +637,41 @@ class ResourcesItemViewTests : public QObject
         QCOMPARE(option("Connected value").font.weight(), int(QFont::Normal));
         QCOMPARE(option("Connected value").palette.color(QPalette::Text), colors.value("selectionAccent"));
     }
+    void menuInkBranchMarkerKeepsSharedAccentForCardTitles()
+    {
+        ThemedTreeWidget tree;
+        tree.setInteractionMode(ThemedTreeWidget::InteractionMode::Row);
+        Resources::setItemSelectionAppearance(
+            &tree, Resources::ItemSelectionAppearance::MenuInkWithBranchMarker);
+        tree.setHeaderHidden(true);
+        const auto create = [&](const QString& title) {
+            auto* row = new QTreeWidgetItem(&tree);
+            auto* card = new QWidget;
+            card->setAttribute(Qt::WA_TransparentForMouseEvents);
+            auto* layout = new QHBoxLayout(card);
+            auto* label = new QLabel(title, card);
+            label->setProperty("itemRole", QStringLiteral("title"));
+            layout->addWidget(label);
+            tree.setItemWidget(row, 0, card);
+            return qMakePair(row, label);
+        };
+        const auto [selected, selectedTitle] = create(QStringLiteral("Selected title"));
+        const auto [tracked, trackedTitle] = create(QStringLiteral("Tracked title"));
+        tree.resize(420, 180);
+        tree.show();
+        tree.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&tree));
+        tree.setCurrentItem(selected);
+        movePointer(tree.viewport(), tree.visualItemRect(tracked).center());
+        tree.viewport()->repaint();
+        QVERIFY(!tree.viewport()->grab().isNull());
+        const QColor accent = Resources::themePalette().value(QStringLiteral("selectionAccent"));
+        QCOMPARE(selectedTitle->palette().color(QPalette::WindowText), accent);
+        QCOMPARE(selectedTitle->font().weight(), QFont::Bold);
+        QCOMPARE(trackedTitle->palette().color(QPalette::WindowText), accent);
+        QCOMPARE(trackedTitle->font().weight(), QFont::Normal);
+    }
+
     void menuInkBranchMarkerRequiresRowSelectionTree()
     {
         ThemedTreeWidget tree;

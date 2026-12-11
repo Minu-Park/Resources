@@ -1522,13 +1522,11 @@ QWidget[itemInkState="active"] QLabel[itemRole="title"] {
     color: @SELECTIONACCENT@;
     font-weight: @WEIGHT_EMPHASIS@;
 }
-QWidget[itemInkState="branchHover"] QLabel[itemRole="title"] {
-    color: @SELECTIONACCENT@;
-    font-weight: normal;
+QWidget[itemInkWeight="tracked"] QLabel[itemRole="title"] {
+    font-weight: @WEIGHT_NORMAL@;
 }
-QWidget[itemInkState="branchActive"] QLabel[itemRole="title"] {
-    color: @SELECTIONACCENT@;
-    font-weight: bold;
+QWidget[itemInkWeight="selected"] QLabel[itemRole="title"] {
+    font-weight: @WEIGHT_WIDGET_BOLD@;
 }
 
 
