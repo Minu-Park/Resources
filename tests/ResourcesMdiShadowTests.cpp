@@ -1329,6 +1329,25 @@ void ResourcesMdiShadowTests::sourceTabButtonSelectorsJoinAssembledTheme()
         QStringLiteral("QToolButton#GraphicsSourceTabDetachButton:hover")));
     QVERIFY(styleSheet.contains(
         QStringLiteral("QToolButton#GraphicsSourceTabCloseButton:pressed")));
+    // The source strip mirrors the dock bottom tab bar (00_base.qss): the
+    // selected/hover indicator is the tab's top-border rule, and the tab body
+    // is the same fixed 37px height as QMainWindow > QTabBar::tab:bottom.
+    QVERIFY(styleSheet.contains(
+        QStringLiteral("QTabBar#GraphicsSourceTabBar::tab:selected")));
+    QVERIFY(styleSheet.contains(
+        QStringLiteral("QTabBar#GraphicsSourceTabBar::tab:hover:!selected")));
+    const int tabBlockPos = styleSheet.indexOf(QStringLiteral("QTabBar#GraphicsSourceTabBar::tab"));
+    QVERIFY(tabBlockPos >= 0);
+    const QString tabBlock = styleSheet.mid(tabBlockPos, 300);
+    QVERIFY2(tabBlock.contains(QStringLiteral("37px")),
+        "source tab body keeps the fixed 37px dock-bottom height");
+    QVERIFY2(tabBlock.contains(QStringLiteral("border-top")),
+        "source tab indicator sits on the top edge");
+    const int selectedPos =
+        styleSheet.indexOf(QStringLiteral("QTabBar#GraphicsSourceTabBar::tab:selected"));
+    QVERIFY(selectedPos >= 0);
+    QVERIFY2(styleSheet.mid(selectedPos, 200).contains(QStringLiteral("border-top")),
+        "selected source tab paints its indicator on the top edge");
 }
 
 QTEST_MAIN(ResourcesMdiShadowTests)
