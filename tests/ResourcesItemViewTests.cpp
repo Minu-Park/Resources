@@ -561,7 +561,7 @@ class ResourcesItemViewTests : public QObject
         QVERIFY2(blueInkPixels(grab(), slotFor(parent)) == focusedMark,
                  "selection marker remains on focus loss");
     }
-    void menuInkBranchMarkerNeutralDefaultAndInputModality()
+    void menuInkBranchMarkerPreservesEmphasisAndInputModality()
     {
         ThemedTreeWidget tree;
         tree.setInteractionMode(ThemedTreeWidget::InteractionMode::Row);
@@ -612,9 +612,10 @@ class ResourcesItemViewTests : public QObject
         QCOMPARE(option("Selected value").palette.color(QPalette::Text), colors.value("selectionAccent"));
         QCOMPARE(option("Current value").font.weight(), int(QFont::Normal));
         QCOMPARE(option("Current value").palette.color(QPalette::Text), colors.value("selectionAccent"));
-        // Default connected identity is neutral regular; status ink remains for the error row.
-        QCOMPARE(option("Connected value").font.weight(), int(QFont::Normal));
-        QCOMPARE(option("Connected value").palette.color(QPalette::Text), colors.value("text"));
+        // A resting connected identity remains distinct without becoming selected.
+        QVERIFY(!connected->isSelected());
+        QCOMPARE(option("Connected value").font.weight(), int(QFont::DemiBold));
+        QCOMPARE(option("Connected value").palette.color(QPalette::Text), colors.value("selectionAccent"));
         QCOMPARE(option("Errored value").font.weight(), int(QFont::Normal));
         QCOMPARE(option("Errored value").palette.color(QPalette::Text), colors.value("errorText"));
 
@@ -628,6 +629,13 @@ class ResourcesItemViewTests : public QObject
         // Selection wins over hover.
         QCOMPARE(option("Selected value").font.weight(), int(QFont::Bold));
         QCOMPARE(option("Selected value").palette.color(QPalette::Text), colors.value("selectionAccent"));
+
+        movePointer(tree.viewport(), tree.visualItemRect(connected).center());
+        source->options.clear();
+        QVERIFY(!tree.viewport()->grab().isNull());
+        QVERIFY(source->options.contains("Connected value"));
+        QCOMPARE(option("Connected value").font.weight(), int(QFont::Normal));
+        QCOMPARE(option("Connected value").palette.color(QPalette::Text), colors.value("selectionAccent"));
     }
     void menuInkBranchMarkerRequiresRowSelectionTree()
     {

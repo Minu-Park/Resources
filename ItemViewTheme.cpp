@@ -50,7 +50,7 @@ class ResourcesItemSelectionSurface final : public QWidget
 namespace
 {
 /** @brief MenuInk identity ink; QMenu keeps its own accented hover path. */
-enum class MenuInkState { Normal, Hover, Active };
+enum class MenuInkState { Normal, Hover, Emphasized, Active };
 
 /** @brief Restricts the branch-marker role to the compatible row-selection tree. */
 bool usesBranchMarker(const QAbstractItemView* view)
@@ -77,12 +77,12 @@ QIcon menuInkIcon(const QIcon& source, const QSize& size, qreal dpr, QStyle* sty
 void syncMenuItemWidget(QWidget* widget, MenuInkState ink, const QColor& accent, bool branchMarker)
 {
     if (!widget) return;
-    const QString state = ink == MenuInkState::Active
-        ? (branchMarker ? QStringLiteral("branchActive") : QStringLiteral("active"))
-        : ink == MenuInkState::Hover
-            ? (branchMarker ? QStringLiteral("branchHover") : QStringLiteral("hover"))
-                                                     : QStringLiteral("normal");
-    const bool accented = ink == MenuInkState::Active || (branchMarker && ink == MenuInkState::Hover);
+    const QString state = ink == MenuInkState::Emphasized ? QStringLiteral("active")
+        : ink == MenuInkState::Active ? (branchMarker ? QStringLiteral("branchActive") : QStringLiteral("active"))
+        : ink == MenuInkState::Hover ? (branchMarker ? QStringLiteral("branchHover") : QStringLiteral("hover"))
+                                    : QStringLiteral("normal");
+    const bool accented = ink == MenuInkState::Active || ink == MenuInkState::Emphasized
+        || (branchMarker && ink == MenuInkState::Hover);
     const bool changed = widget->property("itemInkState") != state;
     if (changed) widget->setProperty("itemInkState", state);
     for (auto* label : widget->findChildren<QLabel*>()) {
@@ -188,17 +188,18 @@ class ItemSurfaceDelegate final : public QStyledItemDelegate
             if (branchMarker)
                 ink = selected ? MenuInkState::Active
                     : activeUnselected ? MenuInkState::Hover
-                                       : MenuInkState::Normal;
+                    : emphasizedItem ? MenuInkState::Emphasized : MenuInkState::Normal;
             contents.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver | QStyle::State_HasFocus);
             contents.features &= ~QStyleOptionViewItem::Alternate;
             contents.backgroundBrush = Qt::NoBrush;
             // Row selection shares emphasis across cells; source value delegates keep their contracts.
             if ((rowMode || index.column() == 0) && ink != MenuInkState::Normal) {
                 if (branchMarker) {
-                    // Selected text is bold; hover and keyboard-current text stay regular.
-                    contents.font.setWeight(selected
-                                                ? QFont::Weight(surface_->selectedWeight)
-                                                : QFont::Normal);
+                    // Resting connected identity is distinct without claiming selection.
+                    // Pointer hover and the keyboard-current row stay regular.
+                    contents.font.setWeight(selected ? QFont::Weight(surface_->selectedWeight)
+                        : ink == MenuInkState::Emphasized ? QFont::Weight(surface_->emphasisWeight)
+                                                         : QFont::Normal);
                     contents.fontMetrics = QFontMetrics(contents.font);
                     contents.palette.setColor(QPalette::Text, surface_->accentColor);
                     contents.palette.setColor(QPalette::HighlightedText, surface_->accentColor);
