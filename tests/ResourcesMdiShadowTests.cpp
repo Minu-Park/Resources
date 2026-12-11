@@ -6,6 +6,7 @@
 #include <QColor>
 #include <QCloseEvent>
 #include <QImage>
+#include <QLabel>
 #include <QLayout>
 #include <QMenuBar>
 #include <QPalette>
@@ -198,6 +199,7 @@ private slots:
     void scrollbarTracksAndCornerSitOnWorkspace();
     void minimizeOverrideAndTitleButtonLabels();
     void sourceTabButtonSelectorsJoinAssembledTheme();
+    void breadcrumbTitleTwoToneAndElision();
 };
 
 void ResourcesMdiShadowTests::minimumSizeDragKeepsPointerAnchor_data()
@@ -1348,6 +1350,78 @@ void ResourcesMdiShadowTests::sourceTabButtonSelectorsJoinAssembledTheme()
     QVERIFY(selectedPos >= 0);
     QVERIFY2(styleSheet.mid(selectedPos, 200).contains(QStringLiteral("border-top")),
         "selected source tab paints its indicator on the top edge");
+}
+
+void ResourcesMdiShadowTests::breadcrumbTitleTwoToneAndElision()
+{
+    // #843 breadcrumb title bar: session prefix in secondaryText, tab title in
+    // text; the prefix elides (middle) first and the tab title elides last.
+    const QString previousStyleSheet = qApp->styleSheet();
+    const auto restoreStyleSheet = qScopeGuard(
+        [&previousStyleSheet]() { qApp->setStyleSheet(previousStyleSheet); });
+    Resources::installResources(*qApp);
+
+    ThemedMdiArea area;
+    showArea(area);
+    auto* target = new QMdiSubWindow;
+    target->setWindowFlags(Qt::SubWindow | Qt::FramelessWindowHint);
+    auto* container = new ThemedMdiContainer(target, new QWidget, new QMenuBar, target);
+    target->setWidget(container);
+    area.addSubWindow(target);
+    target->setGeometry(40, 40, 640, 320);
+    target->setWindowTitle(QStringLiteral("A Very Long Originating Session Name / Range A"));
+    container->setTitleBreadcrumb(QStringLiteral("A Very Long Originating Session Name"),
+                                  QStringLiteral("Range A"));
+    target->show();
+    area.setActiveSubWindow(target);
+    QCoreApplication::processEvents();
+
+    auto* prefixLabel = container->findChild<QLabel*>(QStringLiteral("ThemedMdiTitleBarPrefixLabel"));
+    auto* titleLabel = container->findChild<QLabel*>(QStringLiteral("ThemedMdiTitleBarLabel"));
+    QVERIFY(prefixLabel != nullptr && titleLabel != nullptr);
+    QVERIFY(prefixLabel->isVisible());
+    QCOMPARE(titleLabel->text(), QStringLiteral("Range A"));
+    QVERIFY(prefixLabel->text().startsWith(QStringLiteral("A Very Long")));
+
+    const auto dominantOpaqueInk = [](QLabel* label) {
+        const QImage image = label->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+        QHash<QRgb, int> counts;
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x)
+                if (qAlpha(image.pixel(x, y)) >= 200)
+                    counts[qRgb(qRed(image.pixel(x, y)), qGreen(image.pixel(x, y)), qBlue(image.pixel(x, y)))]++;
+        QRgb best = 0;
+        int bestCount = -1;
+        for (auto it = counts.constBegin(); it != counts.constEnd(); ++it)
+            if (it.value() > bestCount) { bestCount = it.value(); best = it.key(); }
+        return QColor(best);
+    };
+    const auto palette = Resources::themePalette();
+    const QColor prefixInk = dominantOpaqueInk(prefixLabel);
+    const QColor titleInk = dominantOpaqueInk(titleLabel);
+    const QColor secondary = palette.value(QStringLiteral("secondaryText"));
+    const QColor text = palette.value(QStringLiteral("text"));
+    const auto nearColor = [](const QColor& a, const QColor& b) {
+        return qAbs(a.red() - b.red()) <= 24 && qAbs(a.green() - b.green()) <= 24 && qAbs(a.blue() - b.blue()) <= 24;
+    };
+    QVERIFY2(nearColor(prefixInk, secondary),
+        qPrintable(QStringLiteral("prefix ink %1 != secondaryText %2").arg(prefixInk.name(), secondary.name())));
+    QVERIFY2(nearColor(titleInk, text),
+        qPrintable(QStringLiteral("title ink %1 != text %2").arg(titleInk.name(), text.name())));
+    QVERIFY(!nearColor(prefixInk, titleInk));
+
+    // Narrow: prefix elides first, tab title stays whole.
+    target->resize(300, 320);
+    QCoreApplication::processEvents();
+    QVERIFY(prefixLabel->text() != QStringLiteral("A Very Long Originating Session Name /"));
+    QVERIFY(prefixLabel->text().contains(QChar(0x2026)));
+    QCOMPARE(titleLabel->text(), QStringLiteral("Range A"));
+
+    // Very narrow: the tab title elides last.
+    target->resize(100, 320);
+    QCoreApplication::processEvents();
+    QVERIFY(titleLabel->text() != QStringLiteral("Range A"));
+    QVERIFY(titleLabel->text().contains(QChar(0x2026)));
 }
 
 QTEST_MAIN(ResourcesMdiShadowTests)

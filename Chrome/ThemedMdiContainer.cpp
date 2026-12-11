@@ -81,6 +81,13 @@ bool ThemedMdiContainer::hasMinimizeActionOverride() const
     return _titleBar && _titleBar->hasMinimizeActionOverride();
 }
 
+void ThemedMdiContainer::setTitleBreadcrumb(const QString& prefix, const QString& tabTitle)
+{
+    if (_titleBar) {
+        _titleBar->setTitleBreadcrumb(prefix, tabTitle);
+    }
+}
+
 QWidget* ThemedMdiContainer::content() const noexcept
 {
     return _content;

@@ -36,6 +36,12 @@ ThemedMdiTitleBar::ThemedMdiTitleBar(QMdiSubWindow* subWindow, QMenuBar* menuBar
         layout->addSpacing(6);
     }
 
+    _titlePrefixLabel = new QLabel(this);
+    _titlePrefixLabel->setObjectName(QStringLiteral("ThemedMdiTitleBarPrefixLabel"));
+    _titlePrefixLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+    _titlePrefixLabel->hide();
+    layout->addWidget(_titlePrefixLabel, 0, Qt::AlignVCenter);
+
     _titleLabel = new QLabel(_subWindow->windowTitle(), this);
     _titleLabel->setObjectName(QStringLiteral("ThemedMdiTitleBarLabel"));
     _titleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -97,13 +103,8 @@ ThemedMdiTitleBar::ThemedMdiTitleBar(QMdiSubWindow* subWindow, QMenuBar* menuBar
     });
     connect(_closeButton, &QPushButton::clicked, _subWindow, &QWidget::close);
 
-    connect(_subWindow, &QWidget::windowTitleChanged, this, [this](const QString& title) {
-        if (_isMinimized) {
-            QString elided = _titleLabel->fontMetrics().elidedText(title, Qt::ElideRight, 80);
-            _titleLabel->setText(elided);
-        } else {
-            _titleLabel->setText(title);
-        }
+    connect(_subWindow, &QWidget::windowTitleChanged, this, [this](const QString&) {
+        refreshTitleLabels();
     });
     setMouseTracking(true);
 
@@ -287,21 +288,83 @@ QIcon ThemedMdiTitleBar::createSmoothIcon(const QString& path, const QSize& logi
 void ThemedMdiTitleBar::updateState(bool isMinimized)
 {
     _isMinimized = isMinimized;
-    
+
     if (_isMinimized) {
         _minButton->hide();
         if (_menuBar) {
             _menuBar->hide();
         }
-        QString orig = _subWindow->windowTitle();
-        QString elided = _titleLabel->fontMetrics().elidedText(orig, Qt::ElideRight, 80);
-        _titleLabel->setText(elided);
     } else {
         _minButton->show();
         if (_menuBar) {
             _menuBar->show();
         }
-        _titleLabel->setText(_subWindow->windowTitle());
     }
+    refreshTitleLabels();
+}
+
+void ThemedMdiTitleBar::setTitleBreadcrumb(const QString& prefix, const QString& tabTitle)
+{
+    _breadcrumbPrefix = prefix;
+    _breadcrumbTabTitle = tabTitle;
+    _breadcrumbActive = !prefix.isEmpty();
+    refreshTitleLabels();
+}
+
+void ThemedMdiTitleBar::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    refreshTitleLabels();
+}
+
+void ThemedMdiTitleBar::refreshTitleLabels()
+{
+    if (_titleLabel == nullptr || _titlePrefixLabel == nullptr)
+    {
+        return;
+    }
+    const QFontMetrics metrics = _titleLabel->fontMetrics();
+    if (!_breadcrumbActive)
+    {
+        _titlePrefixLabel->hide();
+        const QString title = _subWindow->windowTitle();
+        _titleLabel->setText(_isMinimized ? metrics.elidedText(title, Qt::ElideRight, 80) : title);
+        return;
+    }
+    if (_isMinimized)
+    {
+        _titlePrefixLabel->hide();
+        _titleLabel->setText(metrics.elidedText(_breadcrumbTabTitle, Qt::ElideRight, 80));
+        return;
+    }
+    // Reserved width: layout margins + remaining widgets (icon, menu bar,
+    // buttons) measured from their size hints; the tab title keeps its full
+    // width first and the session prefix elides (middle) into what is left.
+    int reserved = 23;
+    if (auto* iconLabel = findChild<QLabel*>(QStringLiteral("ThemedMdiTitleBarIconLabel")))
+    {
+        reserved += iconLabel->width() + 6;
+    }
+    if (_menuBar != nullptr && _menuBar->isVisible())
+    {
+        reserved += _menuBar->sizeHint().width() + 6;
+    }
+    reserved += (_minButton->width() + _maxButton->width() + _closeButton->width());
+    const int available = std::max(0, width() - reserved);
+    const int titleFullWidth = metrics.horizontalAdvance(_breadcrumbTabTitle);
+    const QString prefixFull = _breadcrumbPrefix + QStringLiteral(" /");
+    int prefixAvailable = available - titleFullWidth - 6;
+    QString shownPrefix;
+    if (prefixAvailable > 0)
+    {
+        shownPrefix = metrics.elidedText(prefixFull, Qt::ElideMiddle, prefixAvailable);
+    }
+    const int prefixShownWidth = shownPrefix.isEmpty()
+        ? 0
+        : metrics.horizontalAdvance(shownPrefix) + 6;
+    _titlePrefixLabel->setText(shownPrefix);
+    _titlePrefixLabel->setVisible(!shownPrefix.isEmpty());
+    const int titleAvailable = std::max(0, available - prefixShownWidth);
+    _titleLabel->setText(metrics.elidedText(_breadcrumbTabTitle, Qt::ElideRight, titleAvailable));
 }
 
