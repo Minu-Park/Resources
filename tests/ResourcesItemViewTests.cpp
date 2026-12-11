@@ -453,8 +453,11 @@ class ResourcesItemViewTests : public QObject
             tree.viewport()->repaint();
             return tree.viewport()->grab().toImage();
         };
+        const auto identityRect = [&](QTreeWidgetItem* item) {
+            return tree.visualRect(tree.indexFromItem(item, 0));
+        };
         const auto slotFor = [&](QTreeWidgetItem* item) {
-            const QRect row = tree.visualItemRect(item);
+            const QRect row = identityRect(item);
             const int width = tree.indentation();
             return rtl ? QRect(row.right() + 1, row.top(), width, row.height())
                        : QRect(row.left() - width, row.top(), width, row.height());
@@ -498,9 +501,9 @@ class ResourcesItemViewTests : public QObject
         QVERIFY2(count(leafImage, leafSlot, accent) > 0,
                  "selected leaf paints one accent dot in its own expander slot");
         QCOMPARE(count(leafImage, parentSlot, accent), 0);
-        QVERIFY2(count(leafImage, contentFor(tree.visualItemRect(selected), leafSlot), accent) > 5,
+        QVERIFY2(count(leafImage, contentFor(identityRect(selected), leafSlot), accent) > 5,
                  "selected label is accent");
-        QVERIFY2(count(leafImage, tree.visualItemRect(failed), colors.value("errorText")) > 5,
+        QVERIFY2(count(leafImage, identityRect(failed), colors.value("errorText")) > 5,
                  "unselected error ink stays visible");
         QCOMPARE(tree.visualItemRect(selected).size(), idleGeometry);
         QVERIFY2(!hasFocusInk(leafImage, tree.visualItemRect(selected)),
@@ -509,7 +512,8 @@ class ResourcesItemViewTests : public QObject
         for (int y = tree.visualItemRect(selected).top() + 1;
              y < tree.visualItemRect(selected).bottom(); ++y)
             for (int x = 0; x < qCeil(2 * tree.devicePixelRatioF()); ++x)
-                QVERIFY2(leafImage.pixelColor(x, qRound(y * tree.devicePixelRatioF())) != accent,
+                QVERIFY2(leafImage.pixelColor(rtl ? leafImage.width() - x - 1 : x,
+                                              qRound(y * tree.devicePixelRatioF())) != accent,
                          "selection paints no leading stripe");
 
         // Selecting the parent tints only its arrow; the leaf dot disappears.
@@ -518,13 +522,27 @@ class ResourcesItemViewTests : public QObject
             QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
         QApplication::processEvents();
         const QImage parentImage = grab();
-        QVERIFY2(count(parentImage, slotFor(parent), accent) > 10,
+        const auto blueInkPixels = [&](const QImage& image, const QRect& logical) {
+            const QRect area = pixelRect(logical).intersected(image.rect());
+            int result = 0;
+            for (int y = area.top(); y <= area.bottom(); ++y)
+                for (int x = area.left(); x <= area.right(); ++x) {
+                    const QColor pixel = image.pixelColor(x, y);
+                    if (pixel.blue() > pixel.red() + 16 && pixel.blue() > pixel.green() + 8)
+                        ++result;
+                }
+            return result;
+        };
+        // The 16-DIP arrow is resampled from an antialiased asset; it need
+        // not contain a fully opaque pixel with the exact accent RGB.
+        QVERIFY2(blueInkPixels(parentImage, slotFor(parent)) > 0,
                  "selected parent keeps its arrow shape with accent ink");
+        QCOMPARE(blueInkPixels(leafImage, parentSlot), 0);
         QCOMPARE(count(parentImage, leafSlot, accent), 0);
         QVERIFY(parent->isExpanded());
 
         // The native branch slot still toggles expansion by mouse.
-        const QRect parentRow = tree.visualItemRect(parent);
+        const QRect parentRow = identityRect(parent);
         const QPoint arrow = rtl
             ? QPoint(parentRow.right() + tree.indentation() / 2, parentRow.center().y())
             : QPoint(parentRow.left() - tree.indentation() / 2, parentRow.center().y());
@@ -536,10 +554,11 @@ class ResourcesItemViewTests : public QObject
         QVERIFY2(parent->isExpanded(), "branch click still expands the selected parent");
 
         // The chosen marker follows selection and survives focus loss.
-        const int focusedMark = count(grab(), slotFor(parent), accent);
+        const int focusedMark = blueInkPixels(grab(), slotFor(parent));
+        QVERIFY(focusedMark > 0);
         tree.clearFocus();
         QApplication::processEvents();
-        QVERIFY2(count(grab(), slotFor(parent), accent) == focusedMark,
+        QVERIFY2(blueInkPixels(grab(), slotFor(parent)) == focusedMark,
                  "selection marker remains on focus loss");
     }
     void menuInkBranchMarkerNeutralDefaultAndInputModality()
@@ -578,7 +597,7 @@ class ResourcesItemViewTests : public QObject
         QVERIFY(QTest::qWaitForWindowActive(&tree));
         tree.setCurrentItem(selected);
         QVERIFY(selected->isSelected());
-        tree.setCurrentIndex(tree.indexFromItem(current, 0));
+        tree.selectionModel()->setCurrentIndex(tree.indexFromItem(current, 0), QItemSelectionModel::NoUpdate);
         QKeyEvent key(QEvent::KeyPress, Qt::Key_Shift, Qt::NoModifier);
         QApplication::sendEvent(&tree, &key);
         source->options.clear();
@@ -617,7 +636,7 @@ class ResourcesItemViewTests : public QObject
         Resources::setItemSelectionAppearance(
             &tree, Resources::ItemSelectionAppearance::MenuInkWithBranchMarker);
         tree.setHeaderHidden(true);
-        tree.setRootIsDecorated(false);
+        tree.setRootIsDecorated(true);
         auto* item = new QTreeWidgetItem(&tree, {"Cell selection"});
         tree.resize(320, 160);
         tree.show();
@@ -628,9 +647,10 @@ class ResourcesItemViewTests : public QObject
         tree.viewport()->repaint();
         const QImage image = tree.viewport()->grab().toImage();
         const QColor accent = Resources::themePalette().value(QStringLiteral("selectionAccent"));
-        const QRect row = tree.visualItemRect(item);
+        const QRect row = tree.visualRect(tree.indexFromItem(item, 0));
+        QVERIFY(row.left() >= tree.indentation());
         for (int y = row.top() + 1; y < row.bottom(); ++y)
-            for (int x = 0; x < tree.indentation(); ++x)
+            for (int x = row.left() - tree.indentation(); x < row.left(); ++x)
                 QVERIFY2(image.pixelColor(qRound(x * image.devicePixelRatio()),
                                           qRound(y * image.devicePixelRatio())) != accent,
                          "Cell selection falls back to MenuInk without branch markers.");

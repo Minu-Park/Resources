@@ -226,7 +226,9 @@ class ItemSurfaceDelegate final : public QStyledItemDelegate
             if (index.column() == 0) {
                 // Compact plain labels without moving the branch marker or changing
                 // the branch hit area, editor geometry, or the other columns.
-                if (branchMarker && view_->property("compactBranchLabel").toBool()
+                const auto* tree = branchMarker ? static_cast<const ThemedTreeWidget*>(view_) : nullptr;
+                if (tree && view_->property("compactBranchLabel").toBool()
+                    && (tree->rootIsDecorated() || index.parent().isValid())
                     && !index.model()->hasChildren(index)
                     && contents.icon.isNull() && !contents.features.testFlag(QStyleOptionViewItem::HasCheckIndicator)
                     && !identity) {
@@ -418,7 +420,7 @@ class ItemSurfaceDelegate final : public QStyledItemDelegate
   protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
-        if (watched == view_ || watched == view_->viewport())
+        if ((watched == view_ || watched == view_->viewport()) && usesBranchMarker(view_))
         {
             const auto type = event->type();
             bool nextKeyboard = keyboardInput_;
