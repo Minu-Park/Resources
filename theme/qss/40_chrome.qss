@@ -202,6 +202,17 @@ QLabel#ThemedMdiTitleBarLabel {
     font-weight: @WEIGHT_WIDGET_BOLD@;
 }
 
+/* Breadcrumb session prefix (#843): same metrics as the title label, secondary ink. */
+QLabel#ThemedMdiTitleBarPrefixLabel {
+    background: transparent;
+    color: @SECONDARYTEXT@;
+    margin: 0px;
+    padding: 0px;
+
+    font-size: @FONT_CHROME_TITLE@px;
+    font-weight: @WEIGHT_WIDGET_BOLD@;
+}
+
 /* Custom SubWindow Title Bar */
 
 QWidget#ThemedMdiTitleBar[maximized="true"] {

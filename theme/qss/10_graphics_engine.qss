@@ -116,6 +116,12 @@ QLabel#GraphicsSourceTitle {
     font-weight: @WEIGHT_WIDGET_BOLD@;
 }
 
+/* The source strip sits below the image content it selects, like a tabified
+ * dock's bottom tab bar in 00_base.qss: a fixed 37px tab body plus the 2px
+ * indicator on the edge that meets that content (the top edge), so the strip
+ * lines up with the adjacent status bar height. The tab bar's 1px top border
+ * stays the full-width separator between image and strip, and the 20px
+ * Detach/Close glyph buttons stay vertically centered inside the taller tab. */
 QTabBar#GraphicsSourceTabBar {
     border-top: 1px solid @BORDER@;
     border-right: none;
@@ -126,19 +132,20 @@ QTabBar#GraphicsSourceTabBar {
 }
 
 QTabBar#GraphicsSourceTabBar::tab {
-    border-top: none;
-    border-bottom: 2px solid transparent;
-    padding: 5px 8px;
+    border-bottom: none;
+    border-top: 2px solid transparent;
+    padding: 0px 8px;
+    height: 37px;
 }
 
 QTabBar#GraphicsSourceTabBar::tab:selected {
-    border-top: none;
-    border-bottom: 2px solid @SELECTIONACCENT@;
+    border-bottom: none;
+    border-top: 2px solid @SELECTIONACCENT@;
 }
 
 QTabBar#GraphicsSourceTabBar::tab:hover:!selected {
-    border-top: none;
-    border-bottom: 2px solid @HOVERBORDER@;
+    border-bottom: none;
+    border-top: 2px solid @HOVERBORDER@;
 }
 
 QScrollBar#ImageViewOverlayScrollBar:horizontal,

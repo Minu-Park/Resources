@@ -33,6 +33,13 @@ public:
     /** @brief Restores this shell's Minimize button to normal minimize behavior. */
     void clearMinimizeActionOverride();
     [[nodiscard]] bool hasMinimizeActionOverride() const;
+    /**
+     * @brief Shows a two-tone breadcrumb title (#843 detached shells only).
+     * @details Forwards to the title bar: @p prefix in `secondaryText` (elides
+     *          middle first), @p tabTitle in the existing title style. An empty
+     *          prefix restores the plain window-title label.
+     */
+    void setTitleBreadcrumb(const QString& prefix, const QString& tabTitle);
     QSize minimumSizeHint() const override;
 
 signals:
